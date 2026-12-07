@@ -124,6 +124,8 @@ func _cmd_apply(rest: String) -> CommandResultRes:
 		)
 	if RulesRes.is_scoped(rule_id):
 		return _cmd_apply_scoped(rule_id, tokens)
+	if RulesRes.takes_named_extra(rule_id):
+		return _cmd_apply_named(rule_id, tokens)
 
 	var expected_arity := RulesRes.arity(rule_id)
 
@@ -162,6 +164,40 @@ func _cmd_apply(rest: String) -> CommandResultRes:
 	result.node = applied.node
 	return result
 
+## apply for a quantifier rule taking named var/term extras.
+func _cmd_apply_named(rule_id: String, tokens: PackedStringArray) -> CommandResultRes:
+	var expected_arity := RulesRes.arity(rule_id)
+	var keys := RulesRes.named_extra_keys(rule_id)
+	var expected_total := 1 + expected_arity + keys.size()
+	if tokens.size() != expected_total:
+		var usage := "apply " + rule_id
+		for index in range(expected_arity):
+			usage += " <id%d>" % (index + 1)
+		for key in keys:
+			usage += " <%s>" % key
+		return _failure(
+			"apply %s: expected %d argument(s); usage: %s"
+			% [rule_id, expected_arity + keys.size(), usage]
+		)
+
+	var premise_ids: Array[String] = []
+	for index in range(1, 1 + expected_arity):
+		premise_ids.append(tokens[index])
+
+	var extra_data: Dictionary = {}
+	for index in range(keys.size()):
+		var key := str(keys[index])
+		extra_data[key] = str(tokens[1 + expected_arity + index])
+
+	var applied := tree.apply_rule(rule_id, premise_ids, null, extra_data)
+	if not applied.ok:
+		return _failure(applied.error)
+
+	var lines: Array[String] = [applied.node.to_line()]
+	var result := _success(lines)
+	result.node = applied.node
+	return result
+
 ## apply for a rule with proof branches and explicit assumption binders.
 func _cmd_apply_scoped(rule_id: String, tokens: PackedStringArray) -> CommandResultRes:
 	var layout := RulesRes.scoped_cli_layout(rule_id)
@@ -180,14 +216,23 @@ func _cmd_apply_scoped(rule_id: String, tokens: PackedStringArray) -> CommandRes
 
 	var proof_ids: Array[String] = []
 	var assumption_ids: Array[String] = []
+	var extra_data: Dictionary = {}
 	for index in range(layout.size()):
 		var token := str(tokens[index + 1])
-		if str(layout[index]) == "assumption":
+		var role := str(layout[index])
+		if role == "assumption":
 			assumption_ids.append(token)
+		elif role == "term":
+			extra_data["term"] = token
 		else:
 			proof_ids.append(token)
 
-	var applied := tree.apply_scoped(rule_id, proof_ids, assumption_ids)
+	var applied := tree.apply_scoped(
+		rule_id,
+		proof_ids,
+		assumption_ids,
+		extra_data
+	)
 	if not applied.ok:
 		return _failure(applied.error)
 
@@ -251,28 +296,24 @@ func _cmd_help() -> CommandResultRes:
 		"  and_intro <id> <id>                   A, B       =>  A & B",
 		"  or_intro_left <id> <formula>          A, B       =>  A | B",
 		"  or_intro_right <id> <formula>         B, A       =>  A | B",
-		"  ds <id> <id>                          A | B, ~A  =>  B",
 		"  or_elim_impl <id> <id> <id>           A | B, A -> C, B -> C => C",
 		"  iff_intro_impl <id> <id>              A -> B, B -> A => A <-> B",
 		"  not_intro_impl <id> <id>              A -> B, A -> ~B => ~A",
-		"  not_elim_impl <id> <id>               ~A -> B, ~A -> ~B => A",
 		"  iff_elim <id> <id>                    A, A <-> B =>  B",
-		"  lem <formula>                         P          =>  P | ~P",
 		"  double_neg_elim <id>                  ~~A        =>  A",
 		"  double_neg_intro <id>                 A          =>  ~~A",
+		"  forall_elim <id> <term>               forall x. φ =>  φ[t/x]",
+		"  exists_intro <id> <var> <term>        φ[t/x]     =>  exists x. φ",
+		"  forall_intro <id> <var> <term>        φ[c/x]     =>  forall x. φ (c fresh)",
 		"Scoped rules (assumption ids bind proof branches):",
 		"  impl_intro <assumption> <proof>       [A] ... B  =>  A -> B",
-		"  or_elim <disj> <assumption> <proof> <assumption> <proof>",
-		"                                        A | B, [A]...C, [B]...C => C",
-		"  iff_intro <assumption> <proof> <assumption> <proof>",
-		"                                        [A]...B, [B]...A => A <-> B",
-		"  not_intro <assumption> <proof> <proof>",
-		"                                        [A]...B, ~B => ~A",
-		"  not_elim <assumption> <proof> <proof>",
-		"                                        [~A]...B, ~B => A",
+		"  exists_elim <exists> <assumption> <proof> <term>",
+		"                                        exists x.φ, [φ[c/x]]...ψ => ψ (c fresh)",
 		"The extra formula is the other side, e.g. apply or_intro_left p1 B.",
 		"Assumption ids are produced by 'assume'; a proof may be any node id.",
-		"Formulas use ~ & | -> <-> and parentheses; -> and <-> are right-associative.",
+		"Formulas use ~ & | -> <->, forall/exists (also ∀/∃), P(x), and parentheses.",
+		"Quantifiers have tight scope: forall x. P(x) & Q means (forall x. P(x)) & Q.",
+		"-> and <-> are right-associative.",
 	]
 	return _success(lines)
 

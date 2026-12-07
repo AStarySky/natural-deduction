@@ -59,9 +59,8 @@ func _build() -> void:
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(header)
 	var chapter_number := LevelBankRes.chapter_index(str(chapter.get("id", ""))) + 1
-	var title := UiStyle.make_display_label(
+	var title := UiStyle.make_title(
 		"CHAPTER %d · %s" % [chapter_number, str(chapter.get("title", "")).to_upper()],
-		28,
 		UiStyle.text_color()
 	)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -74,19 +73,18 @@ func _build() -> void:
 	_bind_hover(close)
 	header.add_child(close)
 
-	var blurb := UiStyle.make_label_colored(str(chapter.get("blurb", "")), 14, UiStyle.muted_text())
+	var blurb := UiStyle.make_body(str(chapter.get("blurb", "")), UiStyle.muted_text())
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	blurb.clip_text = false
 	blurb.custom_minimum_size = Vector2(0, 40)
 	box.add_child(blurb)
 
-	box.add_child(UiStyle.make_display_label("NEW IN THIS CHAPTER", 11, UiStyle.muted_text()))
+	box.add_child(UiStyle.make_caption("NEW IN THIS CHAPTER", UiStyle.muted_text()))
 	var new_rules := LevelBankRes.chapter_new_rules(str(chapter.get("id", "")))
 	if new_rules.is_empty():
 		box.add_child(
-			UiStyle.make_label_colored(
+			UiStyle.make_body(
 				"Everything is unlocked now. Combine the rules freely.",
-				14,
 				UiStyle.text_color()
 			)
 		)
@@ -109,7 +107,7 @@ func _build() -> void:
 	var start := Button.new()
 	start.text = "START"
 	start.custom_minimum_size = Vector2(128, 46)
-	UiStyle.style_button(start, UiStyle.coral(), 18)
+	UiStyle.style_button(start, UiStyle.coral(), UiStyle.HEADING)
 	start.pressed.connect(_on_close)
 	_bind_hover(start)
 	actions.add_child(start)
@@ -129,15 +127,16 @@ func _make_rule_row(rule_id: String) -> Control:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 0)
 	row.add_child(text)
-	text.add_child(UiStyle.make_display_label(RuleMetaRes.title(rule_id), 14, UiStyle.text_color()))
-	var description := UiStyle.make_label_colored(
+	text.add_child(UiStyle.make_option(RuleMetaRes.title(rule_id), UiStyle.text_color()))
+	var description := UiStyle.make_body(
 		RuleMetaRes.description(rule_id),
-		11,
 		UiStyle.muted_text()
 	)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	description.clip_text = false
-	description.custom_minimum_size = Vector2(0, 18)
+	# A wrapped label shorter than one line height draws nothing at all.
+	description.custom_minimum_size = Vector2(0, 23)
 	text.add_child(description)
 	return row
 

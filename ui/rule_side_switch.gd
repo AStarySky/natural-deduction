@@ -56,7 +56,7 @@ func _track_style(fill: Color) -> StyleBoxFlat:
 	return UiStyle.block_control_style(fill)
 
 func _knob_style(fill: Color) -> StyleBoxFlat:
-	return UiStyle.panel_style(fill, UiStyle.border_color(), 8, 2, false)
+	return UiStyle.panel_style(fill, UiStyle.border_color(), 8, UiStyle.STROKE_HAIRLINE, false)
 
 func _draw() -> void:
 	if size.x < 8.0 or size.y < 8.0:

@@ -68,9 +68,12 @@ func _run() -> void:
 
 	_check(RulesRes.palette_ids().size() == 9, "full palette has nine cards")
 	_check(
-		RulesRes.palette_ids().has("not_intro_impl")
-		and not RulesRes.palette_ids().has("not_elim_impl"),
-		"negation palette is intro-only; elim is composed with double negation"
+		RulesRes.palette_ids().has("not_intro_impl"),
+		"negation palette keeps implication-encoded introduction"
+	)
+	_check(
+		not RulesRes.RULES.has("not_elim_impl"),
+		"legacy negation elimination rule is removed"
 	)
 	_check(LevelBankRes.chapter_rules("ch1").size() == 4, "chapter 1 exposes four cards")
 	_check(
@@ -104,34 +107,8 @@ func _run() -> void:
 	_check(impl.get_free_assumptions().is_empty(), "impl_intro UI closes its assumption")
 	var impl_validation := ProofAdapterRes.validate(impl, _f("A -> A"))
 	_check(impl_validation.ok, "impl_intro UI proof validates")
-
-	main.goal_bar.setup(_f("A -> A"), main)
-	main.goal_bar.set_linked_block(impl, true)
-	await process_frame
-	_check(main.goal_bar.is_solved(), "goal chip accepts a scoped UI proof")
-	_check(not main._next_button.disabled, "scoped proof unlocks NEXT")
-
-	# \/Elim: A | B with cases proving A | B
-	var a1 = main.create_assumption_block(_f("A")); a1.reset_size()
-	var b1 = main.create_assumption_block(_f("B")); b1.reset_size()
-	var left = main.create_rule_block("or_intro_left"); left.reset_size()
-	left.sockets[0].attach_block(a1, false); left.set_extra_text("B"); left.refresh()
-	var right = main.create_rule_block("or_intro_right"); right.reset_size()
-	right.sockets[0].attach_block(b1, false); right.set_extra_text("A"); right.refresh()
-	var disj = _chip(main, "A | B")
-	var or_elim = main.create_rule_block("or_elim"); or_elim.reset_size()
-	or_elim.sockets[0].attach_block(disj, false)
-	or_elim.sockets[1].attach_block(left, false)
-	or_elim.sockets[2].attach_block(right, false)
-	or_elim.refresh()
-	_check(
-		or_elim.get_result_formula() != null
-		and or_elim.get_result_formula().to_string() == "A | B",
-		"or_elim UI derives its common case result"
-	)
-	_check(ProofAdapterRes.validate(or_elim, _f("A | B")).ok, "or_elim UI proof validates")
 	var binder_button = null
-	for child in or_elim._proof_flows[0].get_children():
+	for child in impl._proof_flows[0].get_children():
 		if child is Button:
 			binder_button = child
 			break
@@ -149,95 +126,11 @@ func _run() -> void:
 			"DISCHARGE chip matches block controls"
 		)
 
-	# \/Elim with identical sides: A | A and one assumption group used in both cases.
-	var same_a = main.create_assumption_block(_f("A")); same_a.reset_size()
-	var same_a_copy = main.duplicate_block(same_a)
-	if same_a_copy != null:
-		same_a_copy.reset_size()
-	var same_left = main.create_rule_block("impl_elim"); same_left.reset_size()
-	same_left.sockets[0].attach_block(same_a, false)
-	same_left.sockets[1].attach_block(_chip(main, "A -> C"), false)
-	same_left.refresh()
-	var same_right = main.create_rule_block("impl_elim"); same_right.reset_size()
-	same_right.sockets[0].attach_block(same_a_copy, false)
-	same_right.sockets[1].attach_block(_chip(main, "A -> C"), false)
-	same_right.refresh()
-	var same_or = main.create_rule_block("or_elim"); same_or.reset_size()
-	same_or.sockets[0].attach_block(_chip(main, "A | A"), false)
-	same_or.sockets[1].attach_block(same_left, false)
-	same_or.sockets[2].attach_block(same_right, false)
-	same_or.refresh()
-	_check(
-		same_or.get_result_formula() != null
-		and same_or.get_result_formula().to_string() == "C",
-		"or_elim UI accepts A | A"
-	)
-	_check(
-		ProofAdapterRes.validate(same_or, _f("C")).ok,
-		"or_elim UI proof with identical sides validates"
-	)
-
-	# <->Intro: A -> B under A and B -> A under B
-	var a2 = main.create_assumption_block(_f("A")); a2.reset_size()
-	var b2 = main.create_assumption_block(_f("B")); b2.reset_size()
-	var forward = main.create_rule_block("impl_elim"); forward.reset_size()
-	forward.sockets[0].attach_block(a2, false)
-	forward.sockets[1].attach_block(_chip(main, "A -> B"), false)
-	forward.refresh()
-	var backward = main.create_rule_block("impl_elim"); backward.reset_size()
-	backward.sockets[0].attach_block(b2, false)
-	backward.sockets[1].attach_block(_chip(main, "B -> A"), false)
-	backward.refresh()
-	var iff = main.create_rule_block("iff_intro"); iff.reset_size()
-	iff.sockets[0].attach_block(forward, false)
-	iff.sockets[1].attach_block(backward, false)
-	iff.refresh()
-	_check(
-		iff.get_result_formula() != null
-		and iff.get_result_formula().to_string() == "A <-> B",
-		"iff_intro UI derives A <-> B"
-	)
-	_check(ProofAdapterRes.validate(iff, _f("A <-> B")).ok, "iff_intro UI proof validates")
-
-	# ~Intro: A with A -> B and A -> ~B gives ~A
-	var contradiction_assumption = main.create_assumption_block(_f("A")); contradiction_assumption.reset_size()
-	var contradiction_copy = main.duplicate_block(contradiction_assumption); contradiction_copy.reset_size()
-	var b_proof = main.create_rule_block("impl_elim"); b_proof.reset_size()
-	b_proof.sockets[0].attach_block(contradiction_assumption, false)
-	b_proof.sockets[1].attach_block(_chip(main, "A -> B"), false)
-	b_proof.refresh()
-	var not_b_proof = main.create_rule_block("impl_elim"); not_b_proof.reset_size()
-	not_b_proof.sockets[0].attach_block(contradiction_copy, false)
-	not_b_proof.sockets[1].attach_block(_chip(main, "A -> ~B"), false)
-	not_b_proof.refresh()
-	var not_intro = main.create_rule_block("not_intro"); not_intro.reset_size()
-	not_intro.sockets[0].attach_block(b_proof, false)
-	not_intro.sockets[1].attach_block(not_b_proof, false)
-	not_intro.refresh()
-	_check(
-		not_intro.get_result_formula() != null
-		and not_intro.get_result_formula().to_string() == "~A",
-		"not_intro UI derives ~A"
-	)
-	_check(ProofAdapterRes.validate(not_intro, _f("~A")).ok, "not_intro UI proof validates")
-
-	# ~Elim: ~A with ~A -> A and ~A itself gives A
-	var neg_assumption = main.create_assumption_block(_f("~A")); neg_assumption.reset_size()
-	var neg_copy = main.duplicate_block(neg_assumption); neg_copy.reset_size()
-	var a_under_neg = main.create_rule_block("impl_elim"); a_under_neg.reset_size()
-	a_under_neg.sockets[0].attach_block(neg_assumption, false)
-	a_under_neg.sockets[1].attach_block(_chip(main, "~A -> A"), false)
-	a_under_neg.refresh()
-	var not_elim = main.create_rule_block("not_elim"); not_elim.reset_size()
-	not_elim.sockets[0].attach_block(a_under_neg, false)
-	not_elim.sockets[1].attach_block(neg_copy, false)
-	not_elim.refresh()
-	_check(
-		not_elim.get_result_formula() != null
-		and not_elim.get_result_formula().to_string() == "A",
-		"not_elim UI derives A"
-	)
-	_check(ProofAdapterRes.validate(not_elim, _f("A")).ok, "not_elim UI proof validates")
+	main.goal_bar.setup(_f("A -> A"), main)
+	main.goal_bar.set_linked_block(impl, true)
+	await process_frame
+	_check(main.goal_bar.is_solved(), "goal chip accepts a scoped UI proof")
+	_check(not main._next_button.disabled, "scoped proof unlocks NEXT")
 
 	# ASSUME opens a floating window with its own infinite canvas.
 	var scopes_before: int = main._scope_open.size()
@@ -1348,7 +1241,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(edit_window._edit_button.visible, "EDIT stays visible after maximizing")
-	_check(edit_window._edit_button.get_theme_font_size("font_size") == 15, "EDIT matches ASSUME text size")
+	_check(edit_window._edit_button.get_theme_font_size("font_size") == 14, "EDIT matches ASSUME text size")
 	var edit_style: StyleBoxFlat = edit_window._edit_button.get_theme_stylebox("normal")
 	_check(
 		edit_style.border_width_left == 2

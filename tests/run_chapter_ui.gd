@@ -22,7 +22,7 @@ func _run() -> void:
 	await process_frame
 
 	var tabs := _chapter_tabs(main)
-	_check(tabs.size() == 7, "chapter page renders seven chapter tabs")
+	_check(tabs.size() == 8, "chapter page renders eight chapter tabs")
 	_check(_chapter_tab(main, "ch1").locked == false, "chapter 1 tab is unlocked")
 	_check(_chapter_tab(main, "ch2").locked == true, "chapter 2 tab starts locked")
 	_check(_level_cards(main).size() == 9, "chapter 1 shows six core levels and three challenges")
@@ -45,7 +45,7 @@ func _run() -> void:
 	_check(_level_card(main, "ch1-2").locked == false, "next level unlocks immediately")
 	_check(_level_card(main, "ch1-3").locked == true, "later levels stay locked")
 	_check(
-		main._level_page._total_label.text.begins_with("CORE 1 / 42"),
+		main._level_page._total_label.text.begins_with("CORE 1 / 48"),
 		"total progress counts completed core levels"
 	)
 
@@ -131,7 +131,24 @@ func _run() -> void:
 		str(main._next_level_target(ch7_final).get("id", "")) == "ch7-star",
 		"ch7-6 NEXT points at its optional level 7"
 	)
-	_check(main._next_chapter_target(ch7_final).is_empty(), "final chapter has no NEXT CHAPTER")
+	_check(
+		str(main._next_chapter_target(ch7_final).get("id", "")) == "ch8-1",
+		"ch7-6 NEXT CHAPTER points at ch8-1"
+	)
+
+	_check(_chapter_tab(main, "ch8") != null, "chapter 8 tab exists")
+	main.open_level_by_id("ch8-1")
+	await process_frame
+	await process_frame
+	_check(main._current_chapter_id == "ch8", "ch8 level selects its chapter")
+	_check(main._assume_button.visible, "ch8 shows ASSUME")
+	_check(main.get_tree().get_nodes_in_group("nd_rule_card").size() == 13, "ch8 shows 13 cards")
+	var ch8_final: Dictionary = LevelBankRes.find_level("ch8-6")
+	_check(
+		str(main._next_level_target(ch8_final).get("id", "")) == "ch8-star",
+		"ch8-6 NEXT points at its optional level 7"
+	)
+	_check(main._next_chapter_target(ch8_final).is_empty(), "ch8 is the final chapter")
 
 	main.queue_free()
 	await process_frame

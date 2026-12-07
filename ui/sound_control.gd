@@ -50,7 +50,7 @@ func setup(p_controller) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	_popup.add_child(box)
-	_status = UiStyle.make_display_label("AUDIO", 13, UiStyle.text_color())
+	_status = UiStyle.make_caption("AUDIO", UiStyle.text_color())
 	box.add_child(_status)
 	_slider = HSlider.new()
 	_slider.min_value = 0.0

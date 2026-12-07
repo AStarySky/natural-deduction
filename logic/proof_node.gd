@@ -8,6 +8,9 @@ const RulesRes = preload("res://logic/rules.gd")
 ## Dictionary key used by or_intro_* to record the explicitly supplied
 ## formula on the other side of the disjunction.
 const EXTRA_OTHER: String = "other"
+## Structured quantifier extras: bound variable and term/eigenconstant name.
+const EXTRA_VAR: String = "var"
+const EXTRA_TERM: String = "term"
 
 ## Unique node id: p1, p2, ... for premises and n1, n2, ... for rule nodes.
 var id: String = ""
@@ -51,6 +54,10 @@ func to_line() -> String:
 		var other: FormulaRes = extra[EXTRA_OTHER]
 		if other != null:
 			line += ", extra: " + other.to_string()
+	if extra.has(EXTRA_VAR):
+		line += ", var: " + str(extra[EXTRA_VAR])
+	if extra.has(EXTRA_TERM):
+		line += ", term: " + str(extra[EXTRA_TERM])
 	if not discharged.is_empty():
 		line += ", discharged: " + _join_ids(discharged)
 	if not context.is_empty():

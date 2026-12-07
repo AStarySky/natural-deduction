@@ -1,11 +1,10 @@
 extends RefCounted
 
-## Registry and stateless semantics for the first-version rule set.
-## Exactly one introduction/elimination pair per connective plus modus ponens
-## and double-negation elimination. Assumptions and subproof rules are not
-## implemented in this milestone.
+## Registry and stateless semantics for the player-facing rule set, plus the
+## scoped introductions and quantifier rules used by the proof core.
 
 const FormulaRes = preload("res://logic/formula.gd")
+const FormulaOpsRes = preload("res://logic/formula_ops.gd")
 const RuleDerivationRes = preload("res://logic/rule_derivation.gd")
 
 const RULE_ORDER := [
@@ -15,19 +14,16 @@ const RULE_ORDER := [
 	"and_intro",
 	"or_intro_left",
 	"or_intro_right",
-	"or_elim",
-	"ds",
-	"iff_intro",
 	"iff_elim",
-	"not_intro",
-	"not_elim",
 	"or_elim_impl",
 	"iff_intro_impl",
 	"not_intro_impl",
-	"not_elim_impl",
-	"lem",
 	"double_neg_elim",
 	"double_neg_intro",
+	"forall_elim",
+	"exists_intro",
+	"forall_intro",
+	"exists_elim",
 ]
 
 const RULES := {
@@ -44,43 +40,23 @@ const RULES := {
 	"and_intro": {"arity": 2, "extra": false},
 	"or_intro_left": {"arity": 1, "extra": true},
 	"or_intro_right": {"arity": 1, "extra": true},
-	"or_elim": {
-		"arity": 3,
-		"extra": false,
-		"scoped": true,
-		"proofs": 3,
-		"assumptions": 2,
-	},
-	"ds": {"arity": 2, "extra": false},
-	"iff_intro": {
-		"arity": 2,
-		"extra": false,
-		"scoped": true,
-		"proofs": 2,
-		"assumptions": 2,
-	},
 	"iff_elim": {"arity": 2, "extra": false},
-	"not_intro": {
-		"arity": 2,
-		"extra": false,
-		"scoped": true,
-		"proofs": 2,
-		"assumptions": 1,
-	},
-	"not_elim": {
-		"arity": 2,
-		"extra": false,
-		"scoped": true,
-		"proofs": 2,
-		"assumptions": 1,
-	},
 	"or_elim_impl": {"arity": 3, "extra": false},
 	"iff_intro_impl": {"arity": 2, "extra": false},
 	"not_intro_impl": {"arity": 2, "extra": false},
-	"not_elim_impl": {"arity": 2, "extra": false},
-	"lem": {"arity": 0, "extra": true},
 	"double_neg_elim": {"arity": 1, "extra": false},
 	"double_neg_intro": {"arity": 1, "extra": false},
+	"forall_elim": {"arity": 1, "extra": false, "named_extra": ["term"]},
+	"exists_intro": {"arity": 1, "extra": false, "named_extra": ["var", "term"]},
+	"forall_intro": {"arity": 1, "extra": false, "named_extra": ["var", "term"]},
+	"exists_elim": {
+		"arity": 2,
+		"extra": false,
+		"named_extra": ["term"],
+		"scoped": true,
+		"proofs": 2,
+		"assumptions": 1,
+	},
 }
 
 ## UI palette entries. The left variants stand in for their L/R pairs; the
@@ -103,10 +79,7 @@ const PALETTE_ORDER := [
 ## CLI argument order for scoped rules: each entry is "proof" or "assumption".
 const SCOPED_CLI_LAYOUT := {
 	"impl_intro": ["assumption", "proof"],
-	"or_elim": ["proof", "assumption", "proof", "assumption", "proof"],
-	"iff_intro": ["assumption", "proof", "assumption", "proof"],
-	"not_intro": ["assumption", "proof", "proof"],
-	"not_elim": ["assumption", "proof", "proof"],
+	"exists_elim": ["proof", "assumption", "proof", "term"],
 }
 
 ## All rule ids in stable display order.
@@ -165,11 +138,29 @@ static func takes_extra(rule_id: String) -> bool:
 		return false
 	return bool(RULES[rule_id]["extra"])
 
+## Ordered named extra slots for quantifier rules (var/term), or an empty array.
+static func named_extra_keys(rule_id: String) -> Array[String]:
+	var result: Array[String] = []
+	if not RULES.has(rule_id):
+		return result
+	for key in RULES[rule_id].get("named_extra", []):
+		result.append(str(key))
+	return result
+
+## Whether a rule takes structured var/term extras instead of a formula.
+static func takes_named_extra(rule_id: String) -> bool:
+	return not named_extra_keys(rule_id).is_empty()
+
 ## Apply one rule to already-parsed premise formulas.
 ##
 ## Returns a RuleDerivation whose premise_order lists supplied premise indices
 ## in canonical rule-slot order. No nodes are created here.
-static func derive(rule_id: String, premises: Array, extra_formula = null) -> RuleDerivationRes:
+static func derive(
+	rule_id: String,
+	premises: Array,
+	extra_formula = null,
+	extra_data: Dictionary = {}
+) -> RuleDerivationRes:
 	if not RULES.has(rule_id):
 		return _failure(
 			"unknown rule '%s'; available rules: %s" % [rule_id, rule_names_text()]
@@ -185,6 +176,19 @@ static func derive(rule_id: String, premises: Array, extra_formula = null) -> Ru
 		return _failure(
 			"%s expects %d premise id(s), got %d" % [rule_id, expected_arity, premises.size()]
 		)
+
+	if takes_named_extra(rule_id):
+		if extra_formula != null:
+			return _failure(
+				"%s takes named var/term extras, not a formula" % rule_id
+			)
+		var extra_error := _named_extra_error(rule_id, extra_data)
+		if not extra_error.is_empty():
+			return _failure(extra_error)
+		return _derive_named(rule_id, premises, extra_data)
+
+	if not extra_data.is_empty():
+		return _failure("%s does not take named var/term extras" % rule_id)
 
 	if takes_extra(rule_id):
 		if extra_formula == null:
@@ -221,26 +225,136 @@ static func derive(rule_id: String, premises: Array, extra_formula = null) -> Ru
 				FormulaRes.new(FormulaRes.Kind.OR, "", extra_formula, premises[0]),
 				[0]
 			)
-		"ds":
-			return _disjunctive_syllogism(premises[0], premises[1])
 		"or_elim_impl":
 			return _or_elim_impl(premises)
 		"iff_intro_impl":
 			return _iff_intro_impl(premises[0], premises[1])
 		"not_intro_impl":
 			return _not_intro_impl(premises[0], premises[1])
-		"not_elim_impl":
-			return _not_elim_impl(premises[0], premises[1])
 		"iff_elim":
 			return _iff_elim(premises[0], premises[1])
-		"lem":
-			return _excluded_middle(extra_formula)
 		"double_neg_elim":
 			return _double_neg_elim(premises[0])
 		"double_neg_intro":
 			return _double_neg_intro(premises[0])
 
 	return _failure("rule '%s' is registered but has no implementation" % rule_id)
+
+## Validate the named extra dictionary for a quantifier rule.
+static func _named_extra_error(rule_id: String, extra_data: Dictionary) -> String:
+	var keys := named_extra_keys(rule_id)
+	if extra_data.is_empty():
+		return "%s: missing named extras (%s); usage: apply %s %s" % [
+			rule_id,
+			", ".join(keys),
+			rule_id,
+			" ".join(keys),
+		]
+	for key in extra_data.keys():
+		if not keys.has(str(key)):
+			return "%s: unexpected extra '%s'" % [rule_id, str(key)]
+	for key in keys:
+		if not extra_data.has(key):
+			return "%s: missing extra '%s'" % [rule_id, key]
+		var value := str(extra_data[key])
+		if not FormulaOpsRes.is_term_name(value):
+			return "%s: extra '%s' must be an identifier, got '%s'" % [
+				rule_id,
+				key,
+				value,
+			]
+	return ""
+
+## Formula-level semantics for the three non-scoped quantifier rules.
+static func _derive_named(
+	rule_id: String,
+	premises: Array,
+	extra_data: Dictionary
+) -> RuleDerivationRes:
+	match rule_id:
+		"forall_elim":
+			return _forall_elim(premises[0], str(extra_data["term"]))
+		"exists_intro":
+			return _exists_intro(
+				premises[0],
+				str(extra_data["var"]),
+				str(extra_data["term"])
+			)
+		"forall_intro":
+			return _forall_intro(
+				premises[0],
+				str(extra_data["var"]),
+				str(extra_data["term"])
+			)
+	return _failure("rule '%s' has no named-extra implementation" % rule_id)
+
+## Universal elimination: forall x. φ |- φ[t/x].
+static func _forall_elim(premise: FormulaRes, term: String) -> RuleDerivationRes:
+	if premise.kind != FormulaRes.Kind.FORALL or premise.left == null:
+		return _failure(
+			"forall_elim: expected a universally quantified premise 'forall x. φ', got '%s'"
+			% premise.to_string()
+		)
+	var result = FormulaOpsRes.substitute(
+		premise.left,
+		str(premise.bound_var),
+		term
+	)
+	return _success(result, [0])
+
+## Existential introduction: φ[t/x] |- exists x. φ.
+static func _exists_intro(
+	premise: FormulaRes,
+	variable: String,
+	term: String
+) -> RuleDerivationRes:
+	if variable == term:
+		return _failure(
+			"exists_intro: witness '%s' must differ from the bound variable" % term
+		)
+	if FormulaOpsRes.has_free_term(premise, variable):
+		return _failure(
+			"exists_intro: variable '%s' already occurs free in the premise '%s'"
+			% [variable, premise.to_string()]
+		)
+	var body = FormulaOpsRes.abstract_const(premise, term, variable)
+	var result := FormulaRes.new(
+		FormulaRes.Kind.EXISTS,
+		"",
+		body,
+		null,
+		null,
+		variable
+	)
+	return _success(result, [0])
+
+## Universal introduction: φ[c/x] |- forall x. φ, provided c is fresh.
+## Context/premise freshness is checked by ProofTree, which has access to the
+## proof context and the premises used by this branch.
+static func _forall_intro(
+	premise: FormulaRes,
+	variable: String,
+	term: String
+) -> RuleDerivationRes:
+	if variable == term:
+		return _failure(
+			"forall_intro: eigenconstant '%s' must differ from the bound variable" % term
+		)
+	if FormulaOpsRes.has_free_term(premise, variable):
+		return _failure(
+			"forall_intro: variable '%s' already occurs free in the premise '%s'"
+			% [variable, premise.to_string()]
+		)
+	var body = FormulaOpsRes.abstract_const(premise, term, variable)
+	var result := FormulaRes.new(
+		FormulaRes.Kind.FORALL,
+		"",
+		body,
+		null,
+		null,
+		variable
+	)
+	return _success(result, [0])
 
 ## Modus ponens: A, A -> B |- B (either input order).
 static func _impl_elim(first: FormulaRes, second: FormulaRes) -> RuleDerivationRes:
@@ -322,27 +436,17 @@ static func _iff_intro_impl(first: FormulaRes, second: FormulaRes) -> RuleDeriva
 
 ## Derived ¬I: A -> B and A -> ~B |- ~A.
 static func _not_intro_impl(first: FormulaRes, second: FormulaRes) -> RuleDerivationRes:
-	var pair := _contradictory_implications(first, second, false)
+	var pair := _contradictory_implications(first, second)
 	if not pair.ok:
 		return pair
 	return _success(FormulaRes.new(FormulaRes.Kind.NOT, "", pair.formula), [0, 1])
 
-## Derived classical ¬E: ~A -> B and ~A -> ~B |- A.
-static func _not_elim_impl(first: FormulaRes, second: FormulaRes) -> RuleDerivationRes:
-	var pair := _contradictory_implications(first, second, true)
-	if not pair.ok:
-		return pair
-	return _success(pair.formula, [0, 1])
-
-## Shared checker for the two implication-encoded contradiction rules.
-static func _contradictory_implications(first: FormulaRes, second: FormulaRes, negated: bool) -> RuleDerivationRes:
+## Shared checker for implication-encoded contradictions.
+static func _contradictory_implications(first: FormulaRes, second: FormulaRes) -> RuleDerivationRes:
 	if first.kind != FormulaRes.Kind.IMPLIES or second.kind != FormulaRes.Kind.IMPLIES:
 		return _failure("expected two implications")
 	if not first.left.equals(second.left):
 		return _failure("both implications must share the same antecedent")
-	if negated:
-		if first.left.kind != FormulaRes.Kind.NOT or first.left.left == null:
-			return _failure("negation elimination needs an antecedent of the form ~A")
 	var contradiction := false
 	if first.right.kind == FormulaRes.Kind.NOT and first.right.left != null and first.right.left.equals(second.right):
 		contradiction = true
@@ -350,10 +454,9 @@ static func _contradictory_implications(first: FormulaRes, second: FormulaRes, n
 		contradiction = true
 	if not contradiction:
 		return _failure("the consequents must be a contradiction B / ~B")
-	var result = first.left.left if negated else first.left
 	var output := RuleDerivationRes.new()
 	output.ok = true
-	output.formula = result
+	output.formula = first.left
 	output.premise_order = [0, 1]
 	return output
 
@@ -362,36 +465,6 @@ static func _formulas_text(formulas: Array) -> String:
 	for formula in formulas:
 		parts.append(formula.to_string())
 	return ", ".join(parts)
-
-## Disjunctive syllogism: A | B and ~A give B; A | B and ~B give A.
-## The two inputs may arrive in either order.
-static func _disjunctive_syllogism(first: FormulaRes, second: FormulaRes) -> RuleDerivationRes:
-	var disjunction = null
-	var negation = null
-	if first.kind == FormulaRes.Kind.OR:
-		disjunction = first
-		negation = second
-	elif second.kind == FormulaRes.Kind.OR:
-		disjunction = second
-		negation = first
-	if disjunction == null:
-		return _failure(
-			"ds: one premise must be a disjunction 'A | B'; got '%s' and '%s'"
-			% [first.to_string(), second.to_string()]
-		)
-	if negation.kind != FormulaRes.Kind.NOT or negation.left == null:
-		return _failure(
-			"ds: the other premise must negate one side of the disjunction; got '%s'"
-			% negation.to_string()
-		)
-	if disjunction.left.equals(negation.left):
-		return _success(disjunction.right, [0, 1])
-	if disjunction.right.equals(negation.left):
-		return _success(disjunction.left, [0, 1])
-	return _failure(
-		"ds: '%s' does not negate either side of '%s'"
-		% [negation.to_string(), disjunction.to_string()]
-	)
 
 ## Biconditional elimination in either direction.
 static func _iff_elim(first: FormulaRes, second: FormulaRes) -> RuleDerivationRes:
@@ -409,13 +482,6 @@ static func _iff_elim(first: FormulaRes, second: FormulaRes) -> RuleDerivationRe
 		"iff_elim: expected a formula and a biconditional containing it; got '%s' and '%s'"
 		% [first.to_string(), second.to_string()]
 	)
-
-## Law of excluded middle: no premises; P | ~P for any P.
-static func _excluded_middle(formula: FormulaRes) -> RuleDerivationRes:
-	if formula == null:
-		return _failure("lem: an arbitrary formula is required")
-	var negated := FormulaRes.new(FormulaRes.Kind.NOT, "", formula)
-	return _success(FormulaRes.new(FormulaRes.Kind.OR, "", formula, negated), [])
 
 ## Double-negation elimination: ~~A |- A.
 static func _double_neg_elim(premise: FormulaRes) -> RuleDerivationRes:

@@ -58,48 +58,10 @@ func _run() -> void:
 	_expect_apply_failure("iff_elim on an implication", [
 		"goal B", "premise A", "premise B", "apply iff_elim p1 p2",
 	])
-	_expect_apply_failure("not_elim with a non-negated assumption", [
-		"goal A", "premise A", "assume A", "apply not_elim a1 p1 p1",
-	])
-	_expect_apply_failure("not_intro without a contradiction", [
-		"goal ~A", "premise A", "premise B", "assume A",
-		"apply not_intro a1 p1 p2",
-	])
-	_expect_apply_failure("or_elim on a non-disjunction", [
-		"goal C", "premise A", "premise B", "assume A", "assume B",
-		"apply or_elim p1 a1 p1 a2 p1",
-	])
-	_expect_apply_failure("or_elim with the wrong left case assumption", [
-		"goal C", "premise A | B", "premise A -> C", "premise B -> C",
-		"assume B", "apply impl_elim a1 p3",
-		"assume B", "apply impl_elim a2 p3",
-		"apply or_elim p1 a1 n1 a2 n2",
-	])
-	_expect_apply_failure("or_elim with different case conclusions", [
-		"goal C", "premise A | B", "assume A",
-		"apply or_intro_left a1 B", "assume B",
-		"apply or_intro_left a2 A", "apply or_elim p1 a1 n1 a2 n2",
-	])
-	_expect_apply_failure("or_elim with the disjunction depending on a case", [
-		"goal C", "premise A -> C", "premise B -> C",
-		"assume A", "apply or_intro_left a1 B",
-		"assume B", "apply impl_elim a1 p1", "apply impl_elim a2 p2",
-		"apply or_elim n1 a1 n2 a2 n3",
-	])
-	_expect_apply_failure("or_elim using the other case assumption", [
-		"goal C", "premise A | B", "premise A -> C", "premise B -> C",
-		"assume A", "assume B",
-		"apply impl_elim a2 p3", "apply impl_elim a2 p3",
-		"apply or_elim p1 a1 n1 a2 n2",
-	])
-	_expect_apply_failure("iff_intro reusing one assumption", [
-		"goal A <-> A", "assume A", "apply iff_intro a1 a1 a1 a1",
-	])
-	_expect_apply_failure("or_elim reusing one assumption for A | B", [
-		"goal C", "premise A | B", "premise A -> C", "premise B -> C",
-		"assume A", "apply impl_elim a1 p2",
-		"apply or_elim p1 a1 n1 a1 n1",
-	])
+	for removed_rule in ["ds", "lem", "not_elim_impl", "or_elim", "iff_intro", "not_intro", "not_elim"]:
+		_expect_apply_failure("removed rule '%s'" % removed_rule, [
+			"apply %s n1" % removed_rule,
+		])
 	_expect_validation_failure("an undischarged assumption at the root", [
 		"goal A | B", "assume A", "apply or_intro_left a1 B", "validate",
 	])

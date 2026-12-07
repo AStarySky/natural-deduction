@@ -58,7 +58,7 @@ func setup_window(p_controller, formula: FormulaRes, group: int, tint: Color = C
 	_title_bar.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	_title_bar.add_theme_stylebox_override(
 		"panel",
-		UiStyle.panel_style(tint, UiStyle.border_color(), 12, 2, false)
+		UiStyle.panel_style(tint, UiStyle.border_color(), 12, UiStyle.STROKE_HAIRLINE, false)
 	)
 	root.add_child(_title_bar)
 	_title_bar.gui_input.connect(_on_title_input)
@@ -80,15 +80,15 @@ func setup_window(p_controller, formula: FormulaRes, group: int, tint: Color = C
 	_edit_button.text = "EDIT"
 	_edit_button.custom_minimum_size = Vector2(52, UiStyle.BLOCK_CONTROL_HEIGHT)
 	_edit_button.tooltip_text = "Edit this assumption and all of its copies."
-	UiStyle.style_block_button(_edit_button, tint, 15)
+	UiStyle.style_block_button(_edit_button, tint, UiStyle.LABEL)
 	_edit_button.pressed.connect(_on_edit)
 	title_row.add_child(_edit_button)
 
-	_title_label = UiStyle.make_display_label("ASSUME " + formula.to_display_string(), 15, UiStyle.text_color())
+	_title_label = UiStyle.make_heading("ASSUME " + formula.to_display_string(), UiStyle.text_color())
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(_title_label)
 
-	_status = UiStyle.make_display_label("", 10, UiStyle.muted_text())
+	_status = UiStyle.make_caption("", UiStyle.muted_text())
 	_status.custom_minimum_size = Vector2(130, 18)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	title_row.add_child(_status)

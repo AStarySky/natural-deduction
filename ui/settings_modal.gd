@@ -18,7 +18,7 @@ func _modal_width() -> float:
 
 func _build_body(body: VBoxContainer) -> void:
 	body.add_child(
-		UiStyle.make_display_label("AUDIO & DISPLAY", 11, UiStyle.muted_text())
+		UiStyle.make_caption("AUDIO & DISPLAY", UiStyle.muted_text())
 	)
 
 	var music := 0.8
@@ -38,13 +38,13 @@ func _build_body(body: VBoxContainer) -> void:
 	_sfx_value = sfx_row["value"]
 
 	body.add_child(
-		UiStyle.make_display_label("CARDS", 11, UiStyle.muted_text())
+		UiStyle.make_caption("CARDS", UiStyle.muted_text())
 	)
 	var card_row := HBoxContainer.new()
 	card_row.add_theme_constant_override("separation", 10)
 	card_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(card_row)
-	var card_label := UiStyle.make_display_label("CARD SIZE", 13, UiStyle.text_color())
+	var card_label := UiStyle.make_option("CARD SIZE", UiStyle.text_color())
 	card_label.custom_minimum_size = Vector2(84, 0)
 	card_row.add_child(card_label)
 	card_size_button = _make_action_button("CARD: COMPACT", UiStyle.sky(), 14, 230)
@@ -66,9 +66,8 @@ func _build_body(body: VBoxContainer) -> void:
 		actions.add_child(fullscreen_button)
 
 	if OS.has_feature("web"):
-		var web_note := UiStyle.make_label_colored(
-			"Use the player's fullscreen button to expand the game.",
-			12,
+		var web_note := UiStyle.make_body(
+			"Use the player fullscreen button to expand the game.",
 			UiStyle.muted_text()
 		)
 		web_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -76,11 +75,7 @@ func _build_body(body: VBoxContainer) -> void:
 		web_note.custom_minimum_size = Vector2(0, 20)
 		body.add_child(web_note)
 
-	var saved := UiStyle.make_label_colored(
-		"Settings are saved automatically.",
-		11,
-		UiStyle.muted_text()
-	)
+	var saved := UiStyle.make_caption("Settings are saved automatically.", UiStyle.muted_text())
 	body.add_child(saved)
 
 	_sync_mute()
@@ -99,7 +94,7 @@ func _add_slider_row(
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(row)
 
-	var label := UiStyle.make_display_label(label_text, 13, UiStyle.text_color())
+	var label := UiStyle.make_option(label_text, UiStyle.text_color())
 	label.custom_minimum_size = Vector2(84, 0)
 	row.add_child(label)
 
@@ -113,11 +108,7 @@ func _add_slider_row(
 	slider.tooltip_text = "%s volume" % label_text.capitalize()
 	row.add_child(slider)
 
-	var value := UiStyle.make_display_label(
-		"%d%%" % roundi(slider.value * 100.0),
-		13,
-		UiStyle.muted_text()
-	)
+	var value := UiStyle.make_option("%d%%" % roundi(slider.value * 100.0), UiStyle.muted_text())
 	value.custom_minimum_size = Vector2(52, 0)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
@@ -155,7 +146,7 @@ func _sync_card_size() -> void:
 	UiStyle.style_button(
 		card_size_button,
 		UiStyle.sky() if compact else UiStyle.lavender(),
-		14
+		UiStyle.LABEL
 	)
 
 func _on_music_changed(value: float) -> void:
@@ -181,7 +172,7 @@ func _sync_mute() -> void:
 	UiStyle.style_button(
 		mute_button,
 		UiStyle.coral() if muted else UiStyle.sky(),
-		15
+		UiStyle.BODY
 	)
 
 func _on_fullscreen() -> void:
@@ -201,5 +192,5 @@ func _sync_fullscreen() -> void:
 	UiStyle.style_button(
 		fullscreen_button,
 		UiStyle.lavender() if on else UiStyle.sky(),
-		14
+		UiStyle.LABEL
 	)

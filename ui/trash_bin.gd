@@ -19,7 +19,8 @@ func setup() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(box)
 
-	var title := UiStyle.make_outlined_title("TRASH", 22, UiStyle.cream())
+	var title := UiStyle.make_heading("TRASH", UiStyle.cream())
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	_refresh_style()
 

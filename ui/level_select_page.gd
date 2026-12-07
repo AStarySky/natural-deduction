@@ -15,9 +15,18 @@ const RuleIconRes = preload("res://ui/rule_icon.gd")
 const RuleMetaRes = preload("res://ui/rule_meta.gd")
 const UiStyle = preload("res://ui/ui_style.gd")
 
+## Chapter banner rule chips. The text column is wide enough for the longest
+## rule title; descriptions wrap onto a second line so nothing is truncated.
+const CHIP_WIDTH := 300.0
+const CHIP_ICON := 34.0
+const CHIP_GAP := 6.0
+## Two body lines: a wrapped label shorter than one line height draws nothing.
+const CHIP_DESC_HEIGHT := 46.0
+
 var progress = null
 var _selected_chapter_id: String = ""
 var _tabs_row: HBoxContainer = null
+var _tabs_scroll: ScrollContainer = null
 var _banner: PanelContainer = null
 var _grid: GridContainer = null
 var _total_label: Label = null
@@ -62,12 +71,12 @@ func _build_static() -> void:
 	back.mouse_exited.connect(func() -> void: hovered.emit("button", false))
 	header.add_child(back)
 
-	var title := UiStyle.make_outlined_title("CHOOSE A CHAPTER", 34, UiStyle.cream())
+	var title := UiStyle.make_banner("CHOOSE A CHAPTER", UiStyle.cream())
 	title.clip_text = false
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
-	_total_label = UiStyle.make_display_label("", 13, UiStyle.text_color())
+	_total_label = UiStyle.make_option("", UiStyle.text_color())
 	_total_label.custom_minimum_size = Vector2(150, 24)
 	_total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_total_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -78,18 +87,18 @@ func _build_static() -> void:
 	sound_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(sound_space)
 
-	var tabs_scroll := ScrollContainer.new()
-	tabs_scroll.custom_minimum_size = Vector2(0, 84)
-	tabs_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tabs_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	tabs_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(tabs_scroll)
+	_tabs_scroll = ScrollContainer.new()
+	_tabs_scroll.custom_minimum_size = Vector2(0, 84)
+	_tabs_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_tabs_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_tabs_scroll)
 
 	_tabs_row = HBoxContainer.new()
 	_tabs_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_tabs_row.add_theme_constant_override("separation", 8)
 	_tabs_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tabs_scroll.add_child(_tabs_row)
+	_tabs_scroll.add_child(_tabs_row)
 
 	_banner = PanelContainer.new()
 	_banner.custom_minimum_size = Vector2(0, 132)
@@ -161,6 +170,15 @@ func _refresh_tabs() -> void:
 		tab.pressed.connect(_select_chapter)
 		tab.hovered.connect(func(_id: String, active: bool) -> void: hovered.emit("button", active))
 		_tabs_row.add_child(tab)
+	call_deferred("_scroll_to_selected_tab")
+
+func _scroll_to_selected_tab() -> void:
+	if _tabs_scroll == null or _tabs_row == null:
+		return
+	for tab in _tabs_row.get_children():
+		if str(tab.chapter_id) == _selected_chapter_id:
+			_tabs_scroll.ensure_control_visible(tab)
+			return
 
 func _refresh_banner() -> void:
 	_clear_children(_banner)
@@ -187,28 +205,26 @@ func _refresh_banner() -> void:
 	content.add_child(box)
 
 	var chapter_number := LevelBankRes.chapter_index(_selected_chapter_id) + 1
-	var title := UiStyle.make_display_label(
+	var title := UiStyle.make_title(
 		"CHAPTER %d · %s" % [chapter_number, str(chapter.get("title", "")).to_upper()],
-		22,
 		UiStyle.text_color()
 	)
 	box.add_child(title)
-	var blurb := UiStyle.make_label_colored(str(chapter.get("blurb", "")), 12, UiStyle.muted_text())
+	var blurb := UiStyle.make_body(str(chapter.get("blurb", "")), UiStyle.muted_text())
 	blurb.clip_text = false
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	blurb.custom_minimum_size = Vector2(0, 18)
 	box.add_child(blurb)
 
 	var new_rules := LevelBankRes.chapter_new_rules(_selected_chapter_id)
-	var caption := UiStyle.make_display_label(
+	var caption := UiStyle.make_caption(
 		"NEW RULES" if not new_rules.is_empty() else "ALL RULES UNLOCKED",
-		10,
 		UiStyle.muted_text()
 	)
 	box.add_child(caption)
 	if new_rules.is_empty():
 		box.add_child(
-			UiStyle.make_label_colored("Mix everything you have learned.", 11, UiStyle.text_color())
+			UiStyle.make_body("Mix everything you have learned.", UiStyle.text_color())
 		)
 		return
 
@@ -222,7 +238,7 @@ func _refresh_banner() -> void:
 
 func _make_rule_chip(rule_id: String, tint: Color) -> Control:
 	var chip := PanelContainer.new()
-	chip.custom_minimum_size = Vector2(218, 40)
+	chip.custom_minimum_size = Vector2(CHIP_WIDTH, 40)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_theme_stylebox_override(
 		"panel",
@@ -231,11 +247,11 @@ func _make_rule_chip(rule_id: String, tint: Color) -> Control:
 	chip.tooltip_text = RuleMetaRes.tooltip(rule_id)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", CHIP_GAP)
 	chip.add_child(row)
 	var icon = RuleIconRes.new()
 	icon.setup(rule_id)
-	icon.custom_minimum_size = Vector2(34, 34)
+	icon.custom_minimum_size = Vector2(CHIP_ICON, CHIP_ICON)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
 	var text := VBoxContainer.new()
@@ -243,15 +259,19 @@ func _make_rule_chip(rule_id: String, tint: Color) -> Control:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 0)
 	row.add_child(text)
-	var name_label := UiStyle.make_display_label(RuleMetaRes.title(rule_id), 11, UiStyle.text_color())
+	var name_label := UiStyle.make_option(RuleMetaRes.title(rule_id), UiStyle.text_color())
 	name_label.clip_text = true
 	text.add_child(name_label)
-	var desc_label := UiStyle.make_label_colored(
+	var desc_label := UiStyle.make_body(
 		RuleMetaRes.description(rule_id),
-		9,
 		UiStyle.muted_text()
 	)
-	desc_label.clip_text = true
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	desc_label.clip_text = false
+	# A wrapped label shorter than its line height draws nothing, so both lines
+	# have to be reserved; that also keeps every chip in the row the same height.
+	desc_label.custom_minimum_size = Vector2(0, CHIP_DESC_HEIGHT)
 	text.add_child(desc_label)
 	return chip
 

@@ -13,6 +13,7 @@ const AssumptionBlockRes = preload("res://ui/assumption_block.gd")
 const ScopeWindowRes = preload("res://ui/scope_window.gd")
 const ScopeMarkerRes = preload("res://ui/scope_marker_block.gd")
 const ScopedRuleBlockRes = preload("res://ui/scoped_rule_block.gd")
+const ExistsElimBlockRes = preload("res://ui/exists_elim_block.gd")
 const GoalBarRes = preload("res://ui/goal_bar.gd")
 const TrashBinRes = preload("res://ui/trash_bin.gd")
 const WindowDotsRes = preload("res://ui/window_dots.gd")
@@ -101,6 +102,7 @@ var _formula_builder_target = null
 var _formula_builder_action := ""
 var _formula_builder_committed := false
 var _formula_builder_scope_record = null
+var _formula_builder_extra_key := ""
 var _next_assumption_group := 1
 var _scope_layer: Control = null
 var _scope_open: Array = []
@@ -418,11 +420,7 @@ func _build_layout() -> void:
 		"panel",
 		UiStyle.card_style(UiStyle.coral().lightened(0.62), UiStyle.error_color(), 14)
 	)
-	_toast_label = UiStyle.make_display_label(
-		"Want to cheat huh, no way.",
-		17,
-		UiStyle.error_color()
-	)
+	_toast_label = UiStyle.make_heading("Want to cheat huh, no way.", UiStyle.error_color())
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Display labels normally clip with ellipsis, which hides the toast text
 	# inside its minimum-width panel. Let the toast take its natural width.
@@ -443,6 +441,22 @@ func open_formula_builder(target_block) -> void:
 		return
 	_formula_builder_target = target_block
 	_formula_builder_action = "extra"
+	_open_formula_builder_modal()
+
+## Open the compact term editor for a quantifier card's named extra.
+func open_term_builder(target_block, key: String) -> void:
+	if _game_page == null or not _game_page.visible:
+		return
+	if _modal_layer == null or _formula_builder != null:
+		return
+	if target_block == null or not is_instance_valid(target_block):
+		return
+	if not target_block.has_method("set_named_extra"):
+		return
+	_formula_builder_target = target_block
+	_formula_builder_scope_record = null
+	_formula_builder_action = "term"
+	_formula_builder_extra_key = key
 	_open_formula_builder_modal()
 
 func open_assumption_builder() -> void:
@@ -488,12 +502,27 @@ func _open_formula_builder_modal() -> void:
 	_formula_builder_committed = false
 	play_sfx("builder_open")
 	_formula_builder = FormulaBuilderRes.new()
-	_formula_builder.setup(_current_level_atoms())
-	if _formula_builder_action == "edit_assumption" and _formula_builder_scope_record != null:
-		var current_formula = _formula_builder_scope_record.get("formula")
-		if current_formula != null:
-			_formula_builder.set_initial_text(current_formula.to_display_string())
+	var symbols := _current_level_symbols()
+	var term_mode := _formula_builder_action == "term"
+	if term_mode:
+		var no_atoms: Array[String] = []
+		_formula_builder.setup(no_atoms, "term", symbols)
+		if (
+			_formula_builder_target != null
+			and is_instance_valid(_formula_builder_target)
+			and _formula_builder_target.has_method("get_named_extra")
+		):
+			_formula_builder.set_initial_text(
+				str(_formula_builder_target.get_named_extra(_formula_builder_extra_key))
+			)
+	else:
+		_formula_builder.setup(_current_level_atoms(), "formula", symbols)
+		if _formula_builder_action == "edit_assumption" and _formula_builder_scope_record != null:
+			var current_formula = _formula_builder_scope_record.get("formula")
+			if current_formula != null:
+				_formula_builder.set_initial_text(current_formula.to_display_string())
 	_formula_builder.submitted.connect(_on_formula_builder_submitted)
+	_formula_builder.term_submitted.connect(_on_term_builder_submitted)
 	_formula_builder.cancelled.connect(func() -> void: _close_formula_builder(true))
 	_formula_builder.button_clicked.connect(func() -> void: play_sfx("button_click"))
 	_formula_builder.key_typed.connect(_on_builder_key_typed)
@@ -534,6 +563,20 @@ func _on_formula_builder_submitted(formula) -> void:
 	if target != null and is_instance_valid(target):
 		_push_undo_snapshot()
 		target.set_extra_formula(formula)
+
+func _on_term_builder_submitted(text: String) -> void:
+	var target = _formula_builder_target
+	var key := _formula_builder_extra_key
+	_formula_builder_committed = true
+	play_sfx("confirm_two")
+	_close_formula_builder()
+	if (
+		target != null
+		and is_instance_valid(target)
+		and target.has_method("set_named_extra")
+	):
+		_push_undo_snapshot()
+		target.set_named_extra(key, text)
 
 func _apply_assumption_edit(record: Dictionary, new_formula) -> void:
 	if record == null or new_formula == null:
@@ -607,6 +650,7 @@ func _close_formula_builder(play_cancel: bool = false) -> void:
 	_formula_builder_target = null
 	_formula_builder_scope_record = null
 	_formula_builder_action = ""
+	_formula_builder_extra_key = ""
 
 ## Atoms used by the current level, offered as builder tiles.
 func _current_level_atoms() -> Array[String]:
@@ -642,6 +686,105 @@ func _collect_atoms(formula, seen: Dictionary, atoms: Array[String]) -> void:
 	if formula.right != null:
 		_collect_atoms(formula.right, seen, atoms)
 
+## Predicates, constants and bound variables offered by the current level.
+func _current_level_symbols() -> Dictionary:
+	var atoms_seen := {}
+	var atoms: Array[String] = []
+	var predicates_seen := {}
+	var predicates: Array[String] = []
+	var terms_seen := {}
+	var terms: Array[String] = []
+	var variables_seen := {}
+	var variables: Array[String] = []
+
+	var data := LevelBankRes.find_level(_current_level_id)
+	if data.is_empty():
+		var levels := LevelBankRes.all_levels()
+		if _current_level >= 0 and _current_level < levels.size():
+			data = levels[_current_level]
+	if not data.is_empty():
+		for text in data.get("premises", []):
+			var parsed := ParserRes.new(str(text)).parse()
+			if parsed.ok:
+				_collect_atoms(parsed.formula, atoms_seen, atoms)
+				_collect_symbols(
+					parsed.formula, {}, predicates_seen, predicates,
+					terms_seen, terms, variables_seen, variables
+				)
+		var goal_parsed := ParserRes.new(str(data.get("goal", ""))).parse()
+		if goal_parsed.ok:
+			_collect_atoms(goal_parsed.formula, atoms_seen, atoms)
+			_collect_symbols(
+				goal_parsed.formula, {}, predicates_seen, predicates,
+				terms_seen, terms, variables_seen, variables
+			)
+
+	for fallback in ["a", "b", "c"]:
+		if not terms_seen.has(fallback):
+			terms_seen[fallback] = true
+			terms.append(fallback)
+	for fallback in ["x", "y", "z"]:
+		if not variables_seen.has(fallback):
+			variables_seen[fallback] = true
+			variables.append(fallback)
+	return {
+		"predicates": predicates,
+		"terms": terms,
+		"variables": variables,
+	}
+
+func _collect_symbols(
+	formula,
+	bound: Dictionary,
+	predicates_seen: Dictionary,
+	predicates: Array[String],
+	terms_seen: Dictionary,
+	terms: Array[String],
+	variables_seen: Dictionary,
+	variables: Array[String]
+) -> void:
+	if formula == null:
+		return
+	match formula.kind:
+		FormulaRes.Kind.PRED:
+			if not predicates_seen.has(formula.atom_name):
+				predicates_seen[formula.atom_name] = true
+				predicates.append(formula.atom_name)
+			for item in formula.terms:
+				var name := str(item)
+				if bound.has(name):
+					if not variables_seen.has(name):
+						variables_seen[name] = true
+						variables.append(name)
+				elif not terms_seen.has(name):
+					terms_seen[name] = true
+					terms.append(name)
+		FormulaRes.Kind.FORALL, FormulaRes.Kind.EXISTS:
+			var binder := str(formula.bound_var)
+			if not variables_seen.has(binder):
+				variables_seen[binder] = true
+				variables.append(binder)
+			var inner := bound.duplicate()
+			inner[binder] = true
+			_collect_symbols(
+				formula.left, inner, predicates_seen, predicates,
+				terms_seen, terms, variables_seen, variables
+			)
+		FormulaRes.Kind.NOT:
+			_collect_symbols(
+				formula.left, bound, predicates_seen, predicates,
+				terms_seen, terms, variables_seen, variables
+			)
+		FormulaRes.Kind.AND, FormulaRes.Kind.OR, FormulaRes.Kind.IMPLIES, FormulaRes.Kind.IFF:
+			_collect_symbols(
+				formula.left, bound, predicates_seen, predicates,
+				terms_seen, terms, variables_seen, variables
+			)
+			_collect_symbols(
+				formula.right, bound, predicates_seen, predicates,
+				terms_seen, terms, variables_seen, variables
+			)
+
 ## True when the pointer is hovering any floating UI panel, not the canvas.
 func _over_ui() -> bool:
 	var hovered := get_viewport().gui_get_hovered_control()
@@ -667,11 +810,17 @@ func _build_rules_row() -> Control:
 		"panel",
 		UiStyle.card_style(UiStyle.cream(), UiStyle.border_color(), 14)
 	)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(900, 112)
+	shelf.add_child(scroll)
 	_rules_row = HBoxContainer.new()
 	_rules_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_rules_row.add_theme_constant_override("separation", 8)
-	_rules_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	shelf.add_child(_rules_row)
+	_rules_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_rules_row)
 	return shelf
 
 ## Replace the rule shelf contents for the current chapter.
@@ -684,7 +833,8 @@ func _populate_rules_row(rule_ids: Array[String]) -> void:
 	for index in range(rule_ids.size()):
 		var item := PaletteItemRes.new()
 		item.controller = self
-		item.setup_rule(rule_ids[index], index + 1)
+		var shortcut := index + 1 if index < 9 else 0
+		item.setup_rule(rule_ids[index], shortcut)
 		_rules_row.add_child(item)
 
 ## The compact goal chip checks the last free rule block when clicked.
@@ -797,7 +947,7 @@ func _build_top_bar() -> Control:
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(left)
 
-	var title := UiStyle.make_display_label("Natural Deduction", 26, UiStyle.cream())
+	var title := UiStyle.make_title("Natural Deduction", UiStyle.cream())
 	title.add_theme_color_override("font_outline_color", UiStyle.border_color())
 	title.add_theme_constant_override("outline_size", 5)
 	title.clip_text = false
@@ -809,14 +959,14 @@ func _build_top_bar() -> Control:
 	level_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(level_row)
 	_level_row = level_row
-	_level_label = UiStyle.make_display_label("", 13, UiStyle.text_color())
+	_level_label = UiStyle.make_option("", UiStyle.text_color())
 	_level_label.custom_minimum_size = Vector2(270, 17)
 	level_row.add_child(_level_label)
 	_rules_button = Button.new()
 	_rules_button.text = "?"
 	_rules_button.custom_minimum_size = Vector2(24, 22)
 	_rules_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiStyle.style_button(_rules_button, UiStyle.lavender(), 11)
+	UiStyle.style_button(_rules_button, UiStyle.lavender(), UiStyle.LABEL)
 	_rules_button.tooltip_text = "Show this chapter's rules."
 	_rules_button.pressed.connect(_on_rules_pressed)
 	_bind_hover(_rules_button)
@@ -839,14 +989,14 @@ func _build_top_bar() -> Control:
 	_next_button.text = "NEXT"
 	_next_button.custom_minimum_size = Vector2(104, 36)
 	_next_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiStyle.style_button(_next_button, UiStyle.valid_color(), 15)
+	UiStyle.style_button(_next_button, UiStyle.valid_color(), UiStyle.BODY)
 	_next_button.disabled = true
 	_next_button.add_theme_color_override("font_disabled_color", UiStyle.muted_text())
 	var disabled_box := UiStyle.panel_style(
 		UiStyle.cream().darkened(0.04),
 		UiStyle.muted_text(),
 		12,
-		3,
+		UiStyle.STROKE_BODY,
 		false
 	)
 	_next_button.add_theme_stylebox_override("disabled", disabled_box)
@@ -860,7 +1010,7 @@ func _build_top_bar() -> Control:
 	_next_chapter_button.text = "NEXT CHAPTER"
 	_next_chapter_button.custom_minimum_size = Vector2(132, 36)
 	_next_chapter_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiStyle.style_button(_next_chapter_button, UiStyle.accent(), 15)
+	UiStyle.style_button(_next_chapter_button, UiStyle.accent(), UiStyle.BODY)
 	_next_chapter_button.disabled = true
 	_next_chapter_button.visible = false
 	_next_chapter_button.add_theme_color_override("font_disabled_color", UiStyle.muted_text())
@@ -870,7 +1020,7 @@ func _build_top_bar() -> Control:
 			UiStyle.cream().darkened(0.04),
 			UiStyle.muted_text(),
 			12,
-			3,
+			UiStyle.STROKE_BODY,
 			false
 		)
 	)
@@ -884,7 +1034,7 @@ func _build_top_bar() -> Control:
 	levels.text = "LEVELS"
 	levels.custom_minimum_size = Vector2(100, 36)
 	levels.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiStyle.style_button(levels, UiStyle.lavender(), 15)
+	UiStyle.style_button(levels, UiStyle.lavender(), UiStyle.BODY)
 	levels.pressed.connect(_on_game_levels)
 	_bind_hover(levels)
 	_bind_press(levels)
@@ -894,7 +1044,7 @@ func _build_top_bar() -> Control:
 	_undo_button.text = "UNDO"
 	_undo_button.custom_minimum_size = Vector2(84, 36)
 	_undo_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiStyle.style_button(_undo_button, UiStyle.accent(), 15)
+	UiStyle.style_button(_undo_button, UiStyle.accent(), UiStyle.BODY)
 	_undo_button.tooltip_text = "Undo the last board change (Ctrl+Z)."
 	_undo_button.disabled = true
 	_undo_button.add_theme_color_override("font_disabled_color", UiStyle.muted_text())
@@ -904,7 +1054,7 @@ func _build_top_bar() -> Control:
 			UiStyle.cream().darkened(0.04),
 			UiStyle.muted_text(),
 			12,
-			3,
+			UiStyle.STROKE_BODY,
 			false
 		)
 	)
@@ -917,7 +1067,7 @@ func _build_top_bar() -> Control:
 	reset.text = "RESET"
 	reset.custom_minimum_size = Vector2(100, 36)
 	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiStyle.style_button(reset, UiStyle.coral(), 15)
+	UiStyle.style_button(reset, UiStyle.coral(), UiStyle.BODY)
 	reset.pressed.connect(_on_reset)
 	_bind_hover(reset)
 	_bind_press(reset)
@@ -944,12 +1094,12 @@ func _build_palette() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	box.add_child(UiStyle.make_display_label("PREMISES", 18, UiStyle.text_color()))
+	box.add_child(UiStyle.make_heading("PREMISES", UiStyle.text_color()))
 
 	_assume_button = Button.new()
 	_assume_button.text = "ASSUME"
 	_assume_button.custom_minimum_size = Vector2(120, 34)
-	UiStyle.style_button(_assume_button, UiStyle.lavender(), 13)
+	UiStyle.style_button(_assume_button, UiStyle.lavender(), UiStyle.LABEL)
 	_assume_button.tooltip_text = "Create a free assumption and drag it into a proof branch."
 	_assume_button.pressed.connect(open_assumption_builder)
 	_assume_button.visible = false
@@ -1019,7 +1169,7 @@ func open_level_by_id(level_id: String) -> void:
 		for formula_text in level.get("premises", []):
 			var parsed := ParserRes.new(str(formula_text)).parse()
 			if not parsed.ok:
-				var error_label := UiStyle.make_label("Bad premise: " + parsed.error, 12)
+				var error_label := UiStyle.make_caption("Bad premise: " + parsed.error)
 				error_label.add_theme_color_override("font_color", UiStyle.error_color())
 				_premise_flow.add_child(error_label)
 				continue
@@ -1306,9 +1456,7 @@ func _show_scope_check_hint() -> void:
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 
-	var title := UiStyle.make_display_label(
-		"FINISH THE ASSUMPTION", 22, UiStyle.text_color()
-	)
+	var title := UiStyle.make_heading("FINISH THE ASSUMPTION", UiStyle.text_color())
 	title.clip_text = false
 	title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1317,7 +1465,7 @@ func _show_scope_check_hint() -> void:
 	var body := UiStyle.make_hint(
 		"The GOAL belongs to the outer level. Minimize this Assume window "
 		+ "with the yellow dot first, then check again.",
-		17
+		UiStyle.BODY
 	)
 	body.custom_minimum_size = Vector2(510, 0)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1326,7 +1474,7 @@ func _show_scope_check_hint() -> void:
 	var button := Button.new()
 	button.text = "GOT IT"
 	button.custom_minimum_size = Vector2(140, 40)
-	UiStyle.style_button(button, UiStyle.accent(), 15)
+	UiStyle.style_button(button, UiStyle.accent(), UiStyle.BODY)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(
 		func() -> void:
@@ -1919,7 +2067,7 @@ func _build_scope_hud() -> void:
 	_scope_hud_dots.toggle_size_requested.connect(_on_scope_hud_toggle_size)
 	_scope_hud_dots.minimize_requested.connect(_on_scope_hud_minimize)
 	row.add_child(_scope_hud_dots)
-	_scope_hud_label = UiStyle.make_display_label("ASSUME", 14, UiStyle.text_color())
+	_scope_hud_label = UiStyle.make_option("ASSUME", UiStyle.text_color())
 	_scope_hud_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_scope_hud_label)
 
@@ -2137,6 +2285,13 @@ func _close_all_scope_windows() -> void:
 func create_rule_block(rule_id: String) -> Control:
 	if RulesRes.arity(rule_id) < 0:
 		return null
+	if rule_id == "exists_elim":
+		var exists_card := ExistsElimBlockRes.new()
+		exists_card.controller = self
+		exists_card.setup(rule_id, self)
+		if exists_card.has_signal("state_changed"):
+			exists_card.state_changed.connect(_on_rule_state_changed)
+		return exists_card
 	if RulesRes.is_scoped(rule_id):
 		var scoped := ScopedRuleBlockRes.new()
 		scoped.controller = self
@@ -3121,10 +3276,22 @@ func duplicate_block(source) -> Control:
 			return marker
 		return null
 	if source.has_method("get_rule_id"):
-		var card = create_rule_block(str(source.get_rule_id()))
+		var rule_id := str(source.get_rule_id())
+		var card = create_rule_block(rule_id)
 		if card == null:
 			return null
-		if RulesRes.is_scoped(str(source.get_rule_id())):
+		if rule_id == "exists_elim":
+			# Two proof inputs; the witness branch is an ordinary marker block.
+			var witness_inputs: Array = source.get_input_blocks()
+			for index in range(witness_inputs.size()):
+				if witness_inputs[index] == null or index >= card.sockets.size():
+					continue
+				var witness_copy = duplicate_block(witness_inputs[index])
+				if witness_copy != null:
+					card.sockets[index].attach_block(witness_copy, false)
+			card.refresh()
+			return card
+		if RulesRes.is_scoped(rule_id):
 			var proof_inputs: Array = source.get_proof_blocks()
 			for index in range(proof_inputs.size()):
 				if proof_inputs[index] == null or index >= card.sockets.size():
@@ -3143,6 +3310,11 @@ func duplicate_block(source) -> Control:
 			var child_copy = duplicate_block(inputs[index])
 			if child_copy != null:
 				card.sockets[index].attach_block(child_copy, false)
+		if (
+			card.has_method("apply_ui_state")
+			and source.has_method("get_ui_state")
+		):
+			card.apply_ui_state(source.get_ui_state())
 		card.refresh()
 		return card
 

@@ -46,8 +46,8 @@ func _run() -> void:
 	chip.reset_size()
 	_check(chip.custom_minimum_size == Vector2(74, 68), "compact FormulaBlock min size")
 	_check(chip.get_combined_minimum_size() == Vector2(74, 68), "compact FormulaBlock combined min")
-	_check(chip._visual._token_size == 28 and chip._visual._font_size == 14, "compact formula metrics")
-	_check(chip._visual.custom_minimum_size.y == 34.0, "compact formula visual height")
+	_check(chip._visual._token_size == 28 and chip._visual._font_size == 16, "compact formula metrics")
+	_check(chip._visual.custom_minimum_size.y == 38.0, "compact formula visual height")
 	_check(not chip._header.visible, "compact formula header hidden")
 	_check(not chip._corner_badge.visible, "atom formula hides corner badge")
 	var compound = main.create_formula_block(_f("P -> Q"))
@@ -82,7 +82,7 @@ func _run() -> void:
 	premise.setup_premise(_f("P -> Q"))
 	main._premise_flow.add_child(premise)
 	premise.reset_size()
-	_check(premise.custom_minimum_size == Vector2(66, 64), "compact premise tile min size")
+	_check(premise.custom_minimum_size == Vector2(70, 68), "compact premise tile min size")
 	_check(not premise._header.visible and premise._corner_badge.visible, "compact premise header collapsed")
 
 	var rule_tile = PaletteItemRes.new()
@@ -147,11 +147,11 @@ func _run() -> void:
 	main.set_card_size_mode(CardMetrics.COMFORT)
 	await process_frame
 	_check(main.get_card_size_mode() == CardMetrics.COMFORT, "comfort mode active")
-	_check(chip.custom_minimum_size == Vector2(64, 104), "comfort FormulaBlock min size")
-	_check(chip._visual._token_size == 34 and chip._visual._font_size == 17, "comfort formula metrics")
+	_check(chip.custom_minimum_size == Vector2(68, 112), "comfort FormulaBlock min size")
+	_check(chip._visual._token_size == 35 and chip._visual._font_size == 20, "comfort formula metrics")
 	_check(compound._header.visible and not compound._corner_badge.visible, "comfort formula header restored")
-	_check(assumption.custom_minimum_size == Vector2(64, 104), "comfort AssumptionBlock matches FormulaBlock size")
-	_check(premise.custom_minimum_size == Vector2(80, 84), "comfort premise tile min size")
+	_check(assumption.custom_minimum_size == Vector2(68, 112), "comfort AssumptionBlock matches FormulaBlock size")
+	_check(premise.custom_minimum_size == Vector2(88, 100), "comfort premise tile min size")
 	_check(rule_card._header.visible and not rule_card._overlay.visible, "comfort rule header restored")
 	_check(rule_card.size.y > compact_rule_h, "comfort rule card is taller")
 
@@ -159,7 +159,7 @@ func _run() -> void:
 	await process_frame
 	_check(chip.custom_minimum_size == Vector2(74, 68), "round-trip returns to compact formula")
 	_check(assumption.custom_minimum_size == Vector2(74, 68), "round-trip returns to compact assumption")
-	_check(premise.custom_minimum_size == Vector2(66, 64), "round-trip returns to compact premise")
+	_check(premise.custom_minimum_size == Vector2(70, 68), "round-trip returns to compact premise")
 
 	var switch_card = main.create_rule_block("and_elim_left")
 	main._base_canvas.add_child(switch_card)

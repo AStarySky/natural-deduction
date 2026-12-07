@@ -41,19 +41,19 @@ func setup(p_owner, hint: String, p_controller) -> void:
 	tooltip_text = "Input slot: drop a premise or a derived block here."
 
 	var empty_text := hint if not hint.is_empty() else "+"
-	var empty_size := 12 if not hint.is_empty() else 22
+	var empty_size := UiStyle.CAPTION if not hint.is_empty() else UiStyle.HEADING
 	_placeholder = UiStyle.make_display_label(empty_text, empty_size, UiStyle.muted_text())
 	_placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_placeholder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_placeholder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_placeholder)
-	if not hint.is_empty():
-		tooltip_text = "Other side of the disjunction: drop a formula block here."
 	refresh_slot_visuals()
 
 ## Value sockets (the OR "other" side) can swap their block on drop.
 func set_accepts_replacement(value: bool) -> void:
 	accepts_replacement = value
+	if accepts_replacement:
+		tooltip_text = "Other side of the disjunction: drop a formula block here."
 
 ## Return the block currently plugged in, or null.
 func get_attached_block() -> BlockBaseRes:

@@ -3,7 +3,6 @@ extends "res://ui/block_base.gd"
 ## Rule card with proof branches and discharged assumptions. Assumptions are
 ## ordinary free AssumptionBlocks; this card selects the ones it binds.
 
-const FormulaRes = preload("res://logic/formula.gd")
 const BlockSocketRes = preload("res://ui/block_socket.gd")
 const FormulaVisualRes = preload("res://ui/formula_visual.gd")
 const RuleIconRes = preload("res://ui/rule_icon.gd")
@@ -75,7 +74,7 @@ func setup(p_rule_id: String, p_controller) -> void:
 	_warning_badge.custom_minimum_size = Vector2(22, 22)
 	_warning_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_warning_badge.visible = false
-	var warning_label := UiStyle.make_display_label("!", 15, UiStyle.cream())
+	var warning_label := UiStyle.make_option("!", UiStyle.cream())
 	warning_label.custom_minimum_size = Vector2(14, 14)
 	warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	warning_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -103,7 +102,7 @@ func setup(p_rule_id: String, p_controller) -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 1)
 		body.add_child(row)
-		var caption := UiStyle.make_display_label("DISCHARGE", 10, UiStyle.muted_text())
+		var caption := UiStyle.make_caption("DISCHARGE", UiStyle.muted_text())
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(caption)
 		var flow := HFlowContainer.new()
@@ -126,12 +125,12 @@ func setup(p_rule_id: String, p_controller) -> void:
 	out_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	out_row.add_theme_constant_override("separation", 5)
 	out_panel.add_child(out_row)
-	var out_icon := UiStyle.make_display_label(">", 17, UiStyle.border_color())
+	var out_icon := UiStyle.make_heading(">", UiStyle.border_color())
 	out_icon.custom_minimum_size = Vector2(16, 20)
 	out_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	out_row.add_child(out_icon)
 	_result_visual = FormulaVisualRes.new()
-	_result_visual.setup(null, 22, 13)
+	_result_visual.setup(null, UiStyle.formula_token_size(UiStyle.FORMULA_RESULT), UiStyle.FORMULA_RESULT)
 	_result_visual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_result_visual.custom_minimum_size = Vector2(0, 32)
 	_result_visual.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -147,15 +146,7 @@ func setup(p_rule_id: String, p_controller) -> void:
 	refresh()
 
 func _proof_labels() -> Array:
-	match rule_id:
-		"or_elim":
-			return ["disj", "case 1", "case 2"]
-		"iff_intro":
-			return ["->", "<-"]
-		"not_intro", "not_elim":
-			return ["psi", "not psi"]
-		_:
-			return ["proof"]
+	return ["proof"]
 
 func get_rule_id() -> String:
 	return rule_id
@@ -273,46 +264,10 @@ func refresh() -> void:
 		_previous_state = state
 		state_changed.emit(previous, state)
 
-func _candidate_sets(proof_formulas: Array, free_by_proof: Array) -> Array:
-	var sets: Array = []
-	match rule_id:
-		"impl_intro":
-			sets.append(free_by_proof[0] if free_by_proof.size() > 0 else [])
-		"or_elim":
-			var left_set: Array = []
-			var right_set: Array = []
-			if (
-				proof_formulas.size() > 0
-				and proof_formulas[0] != null
-				and proof_formulas[0].kind == FormulaRes.Kind.OR
-			):
-				var disjunction = proof_formulas[0]
-				for assumption in (free_by_proof[1] if free_by_proof.size() > 1 else []):
-					if assumption.get_result_formula().equals(disjunction.left):
-						left_set.append(assumption)
-				for assumption in (free_by_proof[2] if free_by_proof.size() > 2 else []):
-					if assumption.get_result_formula().equals(disjunction.right):
-						right_set.append(assumption)
-			sets.append(left_set)
-			sets.append(right_set)
-		"iff_intro":
-			sets.append(free_by_proof[0] if free_by_proof.size() > 0 else [])
-			sets.append(free_by_proof[1] if free_by_proof.size() > 1 else [])
-		"not_intro", "not_elim":
-			var common: Array = []
-			var second_groups: Dictionary = {}
-			for assumption in (free_by_proof[1] if free_by_proof.size() > 1 else []):
-				second_groups[assumption.get_assumption_group()] = true
-			for assumption in (free_by_proof[0] if free_by_proof.size() > 0 else []):
-				if second_groups.has(assumption.get_assumption_group()):
-					common.append(assumption)
-			sets.append(common)
-	return sets
+func _candidate_sets(_proof_formulas: Array, free_by_proof: Array) -> Array:
+	return [free_by_proof[0] if free_by_proof.size() > 0 else []]
 
 func _auto_select() -> void:
-	# Prefer distinct assumption groups when both case branches expose the
-	# same formula. A | A still allows one group to be reused as a fallback;
-	# ProofTree treats that as one discharged occurrence.
 	var used: Dictionary = {}
 	for slot in range(_binder_slots.size()):
 		var current: int = int(_binder_slots[slot])
@@ -354,7 +309,7 @@ func _rebuild_binder_rows() -> void:
 			child.queue_free()
 		var candidates: Array = _candidates[slot] if slot < _candidates.size() else []
 		if candidates.is_empty():
-			var empty := UiStyle.make_display_label("no open assumption", 10, UiStyle.muted_text())
+			var empty := UiStyle.make_caption("no open assumption", UiStyle.muted_text())
 			empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			flow.add_child(empty)
 			continue
@@ -366,7 +321,7 @@ func _rebuild_binder_rows() -> void:
 			UiStyle.style_block_button(
 				button,
 				UiStyle.valid_color() if group == int(_binder_slots[slot]) else UiStyle.lavender(),
-				10
+				UiStyle.CAPTION
 			)
 			button.tooltip_text = "Discharge this assumption"
 			button.pressed.connect(_on_binder_selected.bind(slot, group))
@@ -413,7 +368,7 @@ func refresh_visuals() -> void:
 	_body_panel.add_theme_stylebox_override("panel", UiStyle.card_style(bg, border, 14))
 	if _warning_badge != null:
 		_warning_badge.visible = state == State.ERROR
-		var warning_box := UiStyle.panel_style(UiStyle.error_color(), UiStyle.border_color(), 11, 2, false)
+		var warning_box := UiStyle.panel_style(UiStyle.error_color(), UiStyle.border_color(), 11, UiStyle.STROKE_HAIRLINE, false)
 		warning_box.content_margin_left = 2.0
 		warning_box.content_margin_top = 1.0
 		warning_box.content_margin_right = 2.0

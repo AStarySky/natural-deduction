@@ -79,7 +79,7 @@ func _check_factories(main) -> void:
 
 func _check_all_levels(main) -> void:
 	var levels := LevelBankRes.all_levels()
-	_check(levels.size() == 61, "curriculum: 61 levels")
+	_check(levels.size() == 70, "curriculum: 70 levels")
 	for level in levels:
 		var level_id := str(level.get("id", ""))
 		var chapter_id := str(level.get("chapter_id", ""))

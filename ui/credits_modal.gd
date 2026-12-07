@@ -11,7 +11,7 @@ func _modal_width() -> float:
 
 func _build_body(body: VBoxContainer) -> void:
 	body.add_child(
-		UiStyle.make_display_label("MADE WITH PAPER, LOGIC & CHIPTUNE", 11, UiStyle.muted_text())
+		UiStyle.make_caption("MADE WITH PAPER, LOGIC & CHIPTUNE", UiStyle.muted_text())
 	)
 
 	var scroll := ScrollContainer.new()
@@ -52,9 +52,8 @@ func _build_body(body: VBoxContainer) -> void:
 		"Thank you for playing.",
 	])
 
-	var note := UiStyle.make_label_colored(
+	var note := UiStyle.make_caption(
 		"Full license texts are included with the game.",
-		11,
 		UiStyle.muted_text()
 	)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -65,11 +64,11 @@ func _build_body(body: VBoxContainer) -> void:
 	_add_footer(body, "CLOSE")
 
 func _section(parent: VBoxContainer, title: String, lines: Array) -> void:
-	var header := UiStyle.make_display_label(title, 12, UiStyle.muted_text())
+	var header := UiStyle.make_caption(title, UiStyle.muted_text())
 	header.custom_minimum_size = Vector2(0, 20)
 	parent.add_child(header)
 	for line in lines:
-		var label := UiStyle.make_label_colored(str(line), 13, UiStyle.text_color())
+		var label := UiStyle.make_body(str(line), UiStyle.text_color())
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.clip_text = false
 		label.custom_minimum_size = Vector2(0, 20)

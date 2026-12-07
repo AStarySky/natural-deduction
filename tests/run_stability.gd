@@ -130,32 +130,8 @@ func _test_precedence() -> void:
 
 func _test_scope_guards() -> void:
 	var tree := ProofTreeRes.new()
-	var disj := tree.add_premise(_parse("A | B"))
 	var left := tree.add_assumption(_parse("A"))
-	var right := tree.add_assumption(_parse("B"))
 	var proof_a := tree.add_premise(_parse("A"))
-	var proof_b := tree.add_premise(_parse("B"))
-
-	var cross_or := tree.apply_scoped(
-		"or_elim",
-		[disj.id, right.id, right.id],
-		[left.id, right.id]
-	)
-	_check(not cross_or.ok, "or_elim rejects a left case using the right assumption")
-
-	var cross_iff := tree.apply_scoped(
-		"iff_intro",
-		[right.id, left.id],
-		[left.id, right.id]
-	)
-	_check(not cross_iff.ok, "iff_intro rejects cross-scope assumptions")
-
-	var duplicate := tree.apply_scoped(
-		"iff_intro",
-		[proof_b.id, proof_a.id],
-		[left.id, left.id]
-	)
-	_check(not duplicate.ok, "iff_intro rejects duplicate assumption ids")
 
 	var not_assumption := tree.apply_scoped(
 		"impl_intro",
@@ -167,32 +143,14 @@ func _test_scope_guards() -> void:
 	var wrong_count := tree.apply_scoped("impl_intro", [], [])
 	_check(not wrong_count.ok, "scoped rule rejects missing arguments")
 
-	var disj_wrong := tree.apply_scoped(
-		"or_elim",
-		[disj.id, proof_a.id, proof_b.id],
-		[left.id, right.id]
-	)
-	_check(not disj_wrong.ok, "or_elim rejects different case conclusions")
-
-	var contradiction_wrong := tree.apply_scoped(
-		"not_intro",
-		[proof_a.id, proof_b.id],
-		[left.id]
-	)
-	_check(not contradiction_wrong.ok, "not_intro rejects non-contradictory branches")
-
-	var non_negation := tree.apply_scoped(
-		"not_elim",
-		[proof_a.id, proof_b.id],
-		[left.id]
-	)
-	_check(not non_negation.ok, "not_elim requires a negated assumption")
-
 	var unknown_proof := tree.apply_scoped("impl_intro", ["missing"], [left.id])
 	_check(not unknown_proof.ok, "scoped rule rejects unknown proof id")
 
 	var unknown_assumption := tree.apply_scoped("impl_intro", [proof_a.id], ["missing"])
 	_check(not unknown_assumption.ok, "scoped rule rejects unknown assumption id")
+
+	var removed_scope := tree.apply_scoped("or_elim", [proof_a.id], [left.id])
+	_check(not removed_scope.ok, "removed scoped rule is rejected")
 
 func _test_vacuous_and_identity() -> void:
 	var vacuous := ProofTreeRes.new()

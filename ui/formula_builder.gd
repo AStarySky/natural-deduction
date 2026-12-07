@@ -5,6 +5,7 @@ extends Control
 ## valid formula can be submitted.
 
 signal submitted(formula)
+signal term_submitted(text: String)
 signal cancelled
 signal token_added(index: int, token: String)
 signal token_undone
@@ -15,12 +16,14 @@ signal button_clicked
 signal hovered
 
 const FormulaRes = preload("res://logic/formula.gd")
+const FormulaOpsRes = preload("res://logic/formula_ops.gd")
 const ParserRes = preload("res://logic/formula_parser.gd")
 const CardWearRes = preload("res://ui/card_wear.gd")
 const FormulaVisualRes = preload("res://ui/formula_visual.gd")
 const UiStyle = preload("res://ui/ui_style.gd")
 
 const CONNECTIVES := ["~", "&", "|", "->", "<->", "(", ")"]
+const QUANTIFIERS := ["forall", "exists", ".", ","]
 const ATOM_COLORS := {
 	"Rain": Color8(166, 211, 225),
 	"Wet": Color8(123, 200, 232),
@@ -29,6 +32,8 @@ const ATOM_COLORS := {
 }
 
 var _atoms: Array[String] = []
+var _mode: String = "formula"
+var _symbols: Dictionary = {}
 var _input_text: String = ""
 var _preview_visual = null
 var _preview_label: Label = null
@@ -37,9 +42,15 @@ var _done_button: Button = null
 var _finished := false
 var _preview_state := 0  # -1 empty, 0 invalid, 1 valid
 
-func setup(atoms: Array[String]) -> void:
+func setup(
+	atoms: Array[String],
+	mode: String = "formula",
+	symbols: Dictionary = {}
+) -> void:
 	_atoms = atoms.duplicate()
-	if _atoms.is_empty():
+	_mode = mode
+	_symbols = symbols.duplicate(true)
+	if _atoms.is_empty() and _mode != "term":
 		_atoms = ["A", "B"]
 	add_to_group("nd_ui_overlay")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -48,6 +59,9 @@ func setup(atoms: Array[String]) -> void:
 	_build()
 
 func _build() -> void:
+	if _mode == "term":
+		_build_term_mode()
+		return
 	var shade := ColorRect.new()
 	shade.color = Color(0.16, 0.10, 0.18, 0.42)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -85,7 +99,7 @@ func _build() -> void:
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(header)
 
-	var title := UiStyle.make_display_label("FORMULA BUILDER", 30, UiStyle.text_color())
+	var title := UiStyle.make_title("FORMULA BUILDER", UiStyle.text_color())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
@@ -113,15 +127,14 @@ func _build() -> void:
 	preview_panel.add_child(preview_box)
 
 	_preview_visual = FormulaVisualRes.new()
-	_preview_visual.setup(null, 25, 14)
+	_preview_visual.setup(null, UiStyle.formula_token_size(UiStyle.FORMULA_RESULT), UiStyle.FORMULA_RESULT)
 	_preview_visual.custom_minimum_size = Vector2(0, 46)
 	_preview_visual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_preview_visual.visible = false
 	preview_box.add_child(_preview_visual)
 
-	_preview_label = UiStyle.make_display_label(
+	_preview_label = UiStyle.make_body(
 		"Tap atoms and connectives, or type directly",
-		16,
 		UiStyle.muted_text()
 	)
 	_preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -131,7 +144,7 @@ func _build() -> void:
 	_preview_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_box.add_child(_preview_label)
 
-	_status_label = UiStyle.make_display_label("", 12, UiStyle.muted_text())
+	_status_label = UiStyle.make_caption("", UiStyle.muted_text())
 	_status_label.custom_minimum_size = Vector2(0, 18)
 	root.add_child(_status_label)
 
@@ -165,10 +178,60 @@ func _build() -> void:
 		button.text = op
 		var button_width := 58.0 if op.length() <= 1 else 76.0
 		button.custom_minimum_size = Vector2(button_width, 44)
-		UiStyle.style_button(button, op_colors[index], 19)
+		UiStyle.style_button(button, op_colors[index], UiStyle.HEADING)
 		button.pressed.connect(_append_token.bind(op))
 		_bind_button(button)
 		op_flow.add_child(button)
+
+	root.add_child(_section_caption("QUANTIFIERS"))
+	var quantifier_flow := HFlowContainer.new()
+	quantifier_flow.add_theme_constant_override("h_separation", 8)
+	quantifier_flow.add_theme_constant_override("v_separation", 8)
+	quantifier_flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(quantifier_flow)
+	for token in QUANTIFIERS:
+		var button := Button.new()
+		button.text = str(token)
+		button.custom_minimum_size = Vector2(76.0 if str(token).length() > 1 else 44.0, 40)
+		UiStyle.style_button(button, UiStyle.sky(), UiStyle.BODY)
+		button.pressed.connect(_append_token.bind(str(token)))
+		_bind_button(button)
+		quantifier_flow.add_child(button)
+
+	var predicates: Array = _symbols.get("predicates", [])
+	var terms: Array = _symbols.get("terms", [])
+	var variables: Array = _symbols.get("variables", [])
+	if not predicates.is_empty() or not terms.is_empty() or not variables.is_empty():
+		root.add_child(_section_caption("SYMBOLS"))
+		var flow := _symbol_flow()
+		root.add_child(flow)
+		for name in predicates:
+			var button := Button.new()
+			button.text = str(name)
+			button.custom_minimum_size = Vector2(54, 38)
+			button.tooltip_text = "Predicate %s (inserts '%s(')" % [str(name), str(name)]
+			UiStyle.style_button(button, UiStyle.lavender(), UiStyle.BODY)
+			button.pressed.connect(_append_token.bind(str(name) + "("))
+			_bind_button(button)
+			flow.add_child(button)
+		for term in terms:
+			var button := Button.new()
+			button.text = str(term)
+			button.custom_minimum_size = Vector2(46, 38)
+			button.tooltip_text = "Constant / term %s" % str(term)
+			UiStyle.style_button(button, UiStyle.cream(), UiStyle.BODY)
+			button.pressed.connect(_append_token.bind(str(term)))
+			_bind_button(button)
+			flow.add_child(button)
+		for variable in variables:
+			var button := Button.new()
+			button.text = str(variable)
+			button.custom_minimum_size = Vector2(46, 38)
+			button.tooltip_text = "Variable %s" % str(variable)
+			UiStyle.style_button(button, UiStyle.lime(), UiStyle.BODY)
+			button.pressed.connect(_append_token.bind(str(variable)))
+			_bind_button(button)
+			flow.add_child(button)
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
@@ -199,7 +262,7 @@ func _build() -> void:
 	var cancel := Button.new()
 	cancel.text = "CANCEL"
 	cancel.custom_minimum_size = Vector2(108, 42)
-	UiStyle.style_button(cancel, UiStyle.lavender(), 15)
+	UiStyle.style_button(cancel, UiStyle.lavender(), UiStyle.BODY)
 	cancel.pressed.connect(_on_cancel)
 	_bind_hover(cancel)
 	actions.add_child(cancel)
@@ -207,7 +270,7 @@ func _build() -> void:
 	_done_button = Button.new()
 	_done_button.text = "DONE"
 	_done_button.custom_minimum_size = Vector2(128, 46)
-	UiStyle.style_button(_done_button, UiStyle.coral(), 18)
+	UiStyle.style_button(_done_button, UiStyle.coral(), UiStyle.HEADING)
 	_done_button.disabled = true
 	_done_button.pressed.connect(_on_done)
 	_bind_button(_done_button)
@@ -222,7 +285,150 @@ func set_initial_text(text: String) -> void:
 	_refresh_preview()
 
 func _section_caption(text: String) -> Label:
-	return UiStyle.make_display_label(text, 12, UiStyle.muted_text())
+	return UiStyle.make_caption(text, UiStyle.muted_text())
+
+func _symbol_flow() -> HFlowContainer:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return flow
+
+## Compact modal for entering a single term/variable identifier.
+func _build_term_mode() -> void:
+	var shade := ColorRect.new()
+	shade.color = Color(0.16, 0.10, 0.18, 0.42)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(520, 0)
+	card.add_theme_stylebox_override("panel", UiStyle.empty_style())
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(card)
+	CardWearRes.apply_to(card, 0x0B11D, UiStyle.cream())
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 26)
+	margin.add_theme_constant_override("margin_top", 22)
+	margin.add_theme_constant_override("margin_right", 26)
+	margin.add_theme_constant_override("margin_bottom", 22)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(margin)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 10)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(root)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(header)
+	var title := UiStyle.make_title("TERM", UiStyle.text_color())
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close := Button.new()
+	close.text = "X"
+	close.custom_minimum_size = Vector2(44, 38)
+	UiStyle.style_button(close, UiStyle.lavender(), 16)
+	close.pressed.connect(_on_cancel)
+	_bind_hover(close)
+	header.add_child(close)
+
+	var preview_panel := PanelContainer.new()
+	preview_panel.custom_minimum_size = Vector2(0, 78)
+	preview_panel.add_theme_stylebox_override(
+		"panel",
+		UiStyle.card_style(UiStyle.cream(), UiStyle.border_color(), 12)
+	)
+	preview_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(preview_panel)
+	_preview_label = UiStyle.make_heading(
+		"Type a term identifier",
+		UiStyle.muted_text()
+	)
+	_preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_preview_label.clip_text = true
+	_preview_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_panel.add_child(_preview_label)
+
+	_status_label = UiStyle.make_caption("", UiStyle.muted_text())
+	_status_label.custom_minimum_size = Vector2(0, 18)
+	root.add_child(_status_label)
+
+	root.add_child(_section_caption("QUICK TERMS"))
+	var quick_flow := _symbol_flow()
+	root.add_child(quick_flow)
+	var quick: Array = []
+	for key in ["terms", "variables"]:
+		for item in _symbols.get(key, []):
+			var text := str(item)
+			if not quick.has(text):
+				quick.append(text)
+	for fallback in ["a", "b", "c", "x", "y", "z"]:
+		if not quick.has(fallback):
+			quick.append(fallback)
+	for item in quick:
+		var button := Button.new()
+		button.text = str(item)
+		button.custom_minimum_size = Vector2(54, 40)
+		UiStyle.style_button(button, UiStyle.cream(), UiStyle.BODY)
+		button.pressed.connect(_append_plain_token.bind(str(item)))
+		_bind_button(button)
+		quick_flow.add_child(button)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(actions)
+	var undo := Button.new()
+	undo.text = "UNDO"
+	undo.custom_minimum_size = Vector2(96, 42)
+	UiStyle.style_button(undo, UiStyle.cream(), 14)
+	undo.pressed.connect(_undo_token)
+	_bind_button(undo)
+	actions.add_child(undo)
+	var clear := Button.new()
+	clear.text = "CLEAR"
+	clear.custom_minimum_size = Vector2(96, 42)
+	UiStyle.style_button(clear, UiStyle.cream(), 14)
+	clear.pressed.connect(_clear_tokens)
+	_bind_button(clear)
+	actions.add_child(clear)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(spacer)
+	var cancel := Button.new()
+	cancel.text = "CANCEL"
+	cancel.custom_minimum_size = Vector2(108, 42)
+	UiStyle.style_button(cancel, UiStyle.lavender(), UiStyle.BODY)
+	cancel.pressed.connect(_on_cancel)
+	_bind_hover(cancel)
+	actions.add_child(cancel)
+	_done_button = Button.new()
+	_done_button.text = "DONE"
+	_done_button.custom_minimum_size = Vector2(128, 46)
+	UiStyle.style_button(_done_button, UiStyle.coral(), UiStyle.HEADING)
+	_done_button.disabled = true
+	_done_button.pressed.connect(_on_done)
+	_bind_button(_done_button)
+	actions.add_child(_done_button)
+
+	_refresh_preview()
+
+func _append_plain_token(token: String) -> void:
+	_input_text += token
+	token_added.emit(_input_text.length(), token)
+	_refresh_preview()
 
 func _bind_hover(button: Button) -> void:
 	button.mouse_entered.connect(func() -> void: hovered.emit())
@@ -238,12 +444,12 @@ func _make_atom_button(atom: String) -> Button:
 	button.text = atom
 	button.custom_minimum_size = Vector2(112, 46)
 	button.tooltip_text = atom
-	UiStyle.style_button(button, color, 15)
+	UiStyle.style_button(button, color, UiStyle.BODY)
 	button.pressed.connect(_append_token.bind(atom))
 	_bind_button(button)
 	return button
 
-## Append a palette token, keeping binary connectives readable.
+## Append a palette token, keeping connectives and quantifiers readable.
 func _append_token(token: String) -> void:
 	var insert := token
 	if token in ["&", "|", "->", "<->"]:
@@ -255,6 +461,14 @@ func _append_token(token: String) -> void:
 		):
 			insert = " " + insert
 		insert += " "
+	elif token == "forall" or token == "exists":
+		if not _input_text.is_empty() and not _input_text.ends_with(" "):
+			insert = " " + insert
+		insert += " "
+	elif token == ".":
+		insert = token + " "
+	elif token == ",":
+		insert = token + " "
 	_input_text += insert
 	token_added.emit(_input_text.length(), token)
 	_refresh_preview()
@@ -315,6 +529,9 @@ func _input(event: InputEvent) -> void:
 func _refresh_preview() -> void:
 	if _done_button == null:
 		return
+	if _mode == "term":
+		_refresh_term_preview()
+		return
 	var expression := _expression_text()
 	if expression.is_empty():
 		_preview_visual.visible = false
@@ -350,11 +567,47 @@ func _refresh_preview() -> void:
 			_preview_state = 0
 			preview_changed.emit(false)
 
+## Term-mode validation: a single identifier only.
+func _refresh_term_preview() -> void:
+	var expression := _expression_text()
+	if expression.is_empty():
+		_preview_label.visible = true
+		_preview_label.text = "Type a term identifier"
+		_preview_label.add_theme_color_override("font_color", UiStyle.muted_text())
+		_status_label.text = "EMPTY"
+		_status_label.add_theme_color_override("font_color", UiStyle.muted_text())
+		_done_button.disabled = true
+		_preview_state = -1
+		return
+	_preview_label.visible = true
+	_preview_label.text = expression
+	_preview_label.add_theme_color_override("font_color", UiStyle.text_color())
+	if FormulaOpsRes.is_term_name(expression):
+		_status_label.text = "READY"
+		_status_label.add_theme_color_override("font_color", UiStyle.valid_color())
+		_done_button.disabled = false
+		if _preview_state != 1:
+			_preview_state = 1
+			preview_changed.emit(true)
+	else:
+		_status_label.text = "INVALID TERM"
+		_status_label.add_theme_color_override("font_color", UiStyle.error_color())
+		_done_button.disabled = true
+		if _preview_state != 0:
+			_preview_state = 0
+			preview_changed.emit(false)
+
 func _on_done() -> void:
 	if _finished:
 		return
 	var expression := _expression_text()
 	if expression.is_empty():
+		return
+	if _mode == "term":
+		if not FormulaOpsRes.is_term_name(expression):
+			return
+		_finished = true
+		term_submitted.emit(expression)
 		return
 	var parsed := ParserRes.new(expression).parse()
 	if not parsed.ok:

@@ -68,12 +68,12 @@ func setup(
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(header)
 	var number_text := str(local_number)
-	var number := UiStyle.make_display_label(number_text, 18, UiStyle.text_color())
+	var number := UiStyle.make_heading(number_text, UiStyle.text_color())
 	number.custom_minimum_size = Vector2(42, 26)
 	number.clip_text = false
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var number_box := UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 8, 2, false)
+	var number_box := UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 8, UiStyle.STROKE_HAIRLINE, false)
 	number_box.content_margin_left = 6.0
 	number_box.content_margin_top = 3.0
 	number_box.content_margin_right = 6.0
@@ -84,13 +84,13 @@ func setup(
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(spacer)
-	_status = UiStyle.make_display_label(_status_text(), 10, _status_color())
+	_status = UiStyle.make_caption(_status_text(), _status_color())
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.add_child(_status)
 
-	var title := UiStyle.make_display_label(str(data.get("title", "Level")), 18, UiStyle.text_color())
+	var title := UiStyle.make_heading(str(data.get("title", "Level")), UiStyle.text_color())
 	box.add_child(title)
-	var subtitle := UiStyle.make_hint(str(data.get("subtitle", "")), 12)
+	var subtitle := UiStyle.make_hint(str(data.get("subtitle", "")), UiStyle.BODY)
 	box.add_child(subtitle)
 
 	var stretch := Control.new()
@@ -102,7 +102,7 @@ func setup(
 	goal_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	goal_row.add_theme_constant_override("separation", 6)
 	box.add_child(goal_row)
-	var goal_tag := UiStyle.make_display_label("GOAL", 12, UiStyle.muted_text())
+	var goal_tag := UiStyle.make_caption("GOAL", UiStyle.muted_text())
 	goal_tag.custom_minimum_size = Vector2(42, 16)
 	goal_row.add_child(goal_tag)
 	var goal_text := str(data.get("goal", ""))
@@ -112,15 +112,15 @@ func setup(
 		# a fixed minimum width, so a long goal cannot widen the whole grid;
 		# the visual is scaled down to fit inside the wrapper instead.
 		var goal_wrap := Control.new()
-		goal_wrap.custom_minimum_size = Vector2(0, 30)
+		goal_wrap.custom_minimum_size = Vector2(0, 36)
 		goal_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		goal_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		goal_wrap.clip_contents = true
 		goal_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		goal_row.add_child(goal_wrap)
 		var visual = FormulaVisualRes.new()
-		visual.setup(parsed.formula, 22, 13)
-		visual.custom_minimum_size = Vector2(0, 30)
+		visual.setup(parsed.formula, UiStyle.formula_token_size(UiStyle.FORMULA_CARD), UiStyle.FORMULA_CARD)
+		visual.custom_minimum_size = Vector2(0, 36)
 		visual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		visual.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		visual.tooltip_text = goal_text
@@ -128,20 +128,20 @@ func setup(
 		goal_wrap.resized.connect(func() -> void: _fit_goal_visual(goal_wrap, visual))
 		call_deferred("_fit_goal_visual", goal_wrap, visual)
 	else:
-		goal_row.add_child(UiStyle.make_label(goal_text, 13))
+		goal_row.add_child(UiStyle.make_body(goal_text))
 
 func _fit_goal_visual(wrapper: Control, visual: Control) -> void:
 	if wrapper == null or not is_instance_valid(wrapper):
 		return
 	if visual == null or not is_instance_valid(visual):
 		return
-	var available: float = wrapper.size.x
-	if available <= 0.0:
+	var available: Vector2 = wrapper.size
+	if available.x <= 0.0 or available.y <= 0.0:
 		return
 	var natural: Vector2 = visual.get_combined_minimum_size()
-	if natural.x <= 0.0:
+	if natural.x <= 0.0 or natural.y <= 0.0:
 		return
-	var scale := minf(1.0, available / natural.x)
+	var scale := minf(1.0, minf(available.x / natural.x, available.y / natural.y))
 	visual.scale = Vector2(scale, scale)
 	visual.position = Vector2(
 		0.0,

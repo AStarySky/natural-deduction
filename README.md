@@ -24,7 +24,7 @@
 - `INVALID`：结论正确，但证明树内部有规则或作用域错误
 - `VALID`：整棵树通过结构化验证，解锁 **NEXT**
 
-关卡按 **7 个章节顺序解锁**：完成当前核心关后解锁下一关，完成一章的 6 个核心关后解锁下一章。前 6 章各有 3 个、第 7 章有 1 个可选挑战关；挑战完成度会被记录，但不影响章节解锁。进度保存在 `user://progress.cfg`，退出后仍保留。
+关卡按 **8 个章节顺序解锁**：完成当前核心关后解锁下一关，完成一章的 6 个核心关后解锁下一章。前 7 章各有 3 个、第 8 章有 3 个可选挑战关；挑战完成度会被记录，但不影响章节解锁。进度保存在 `user://progress.cfg`，退出后仍保留。
 
 ### 操作
 
@@ -70,8 +70,8 @@
 
 ### 规则集
 
-全量规则架共有 9 张卡（`logic/rules.gd` 中的 `PALETTE_ORDER`），但会随章节逐步解锁：
-第一章只有 →E / ∧E / ∧I / ~~E 四张；第二章加入 ASSUME；第三章加入 ∨I / ∨E；第四章加入 ↔E / ↔I；第五章加入 ¬I；第六章全部开放；第七章没有新规则，作为纯综合终章。规则卡右上角的数字对应键盘快捷键 `1–9`；`A` 在 ASSUME 已解锁时打开假设构建器。Double negation 卡只提供消去方向；`A ⊢ ~~A` 需要通过矛盾/反证组合出来，不再提供 E/I 侧切换。
+命题规则架在 `PALETTE_ORDER` 中有 9 张卡，第 8 章再追加 4 张量词卡（共 13 张，底部规则架可横向滚动）：
+第一章只有 →E / ∧E / ∧I / ~~E 四张；第二章加入 ASSUME；第三章加入 ∨I / ∨E；第四章加入 ↔E / ↔I；第五章加入 ¬I；第六章全部开放；第七章没有新规则，作为纯综合终章；第八章加入 ∀E / ∀I / ∃I / ∃E。规则卡右上角的数字对应键盘快捷键 `1–9`（第 8 章第 10–13 张无数字徽章）；`A` 在 ASSUME 已解锁时打开假设构建器。Double negation 卡只提供消去方向；`A ⊢ ~~A` 需要通过矛盾/反证组合出来，不再提供 E/I 侧切换。
 
 | 卡 | 语义 |
 |---|---|
@@ -84,16 +84,16 @@
 | Biconditional elimination | `A, A ↔ B ⊢ B`（顺序任意） |
 | Negation introduction（蕴含编码） | `A → B, A → ~B ⊢ ~A` |
 | Double negation elimination | `~~A ⊢ A`；`A ⊢ ~~A` 用反证/矛盾推出，不提供直接的 ~~I 卡 |
+| Universal elimination | `∀x. φ ⊢ φ[t/x]`；卡片正文输入 term |
+| Universal introduction | `φ[c/x] ⊢ ∀x. φ`；c 自动选新鲜常量，变量 chip 循环 x/y/z |
+| Existential introduction | `φ[t/x] ⊢ ∃x. φ`；卡片正文输入 witness term |
+| Existential elimination | `∃x. φ` + Assume marker `[φ(c)]...ψ ⊢ ψ`；点 OPEN BRANCH 打开分支窗口 |
 
-逻辑核心还实现了完整的**作用域规则**，供 CLI 与验证器使用：
+量词卡正文里有一个浅色控制托盘：`VAR` 用 x/y/z 分段选择绑定变量；`TERM` 点击打开 term 输入；`AUTO` 恢复自动生成的新鲜常量。∀I 的绿点表示 eigenconstant 新鲜（红点表示不新鲜）；∃E 的 `WITNESS` 显示从 marker 推断的 witness，`OPEN BRANCH` 在 marker 接入后禁用，避免误开新分支。
 
-- `impl_intro`：`[A] ... B ⊢ A → B`
-- `or_elim`：`A \| B, [A] ... C, [B] ... C ⊢ C`
-- `iff_intro`：`[A] ... B, [B] ... A ⊢ A ↔ B`
-- `not_intro`：`[A] ... B, ~B ⊢ ~A`
-- `not_elim`（经典）：`[~A] ... B, ~B ⊢ A`
+公式中的量词作用域下划线固定锚定在 `FormulaScope` 自身高度上，不依赖子节点的临时布局位置；嵌套作用域用深浅两色交替，因此拿起/放下或嵌套排序时不会发生下划线漂移。
 
-以及 CLI 保留的捷径规则 `ds`（析取三段论）、`lem`（排中律）。
+逻辑核心保留两条作用域规则：`impl_intro`（`[A] ... B ⊢ A → B`）与 `exists_elim`（见证分支）。命题中的 ∨E、↔I、¬I 等由对应的 `_impl` 组合规则卡完成。
 
 证明以 **id 引用的 DAG** 组织：同一前提可以被多个规则反复使用；重复节点在文本树中显示 `(see above)`。
 
@@ -136,17 +136,37 @@ help                            命令说明
 quit                            退出
 ```
 
-公式语法：`~ & | -> <->`（也接受 `→` / `↔`）与括号；优先级 `~ > & > | > -> > <->`；
+公式语法：`~ & | -> <->`（也接受 `→` / `↔`）与括号；优先级 `~ / 量词 > & > | > -> > <->`；
 `->` 和 `<->` 右结合；原子名可多字符。
+
+一阶量词与谓词：
+
+```
+forall x. P(x)        （也接受 ∀x. P(x)，输出统一为 ASCII）
+exists x. R(x, y)     （也接受 ∃x. R(x, y)）
+```
+
+量词采用**紧作用域**：`forall x. P(x) & Q` 等价于 `(forall x. P(x)) & Q`；
+量化整个合取要写 `forall x. (P(x) & Q)`。项只有常量/变量，无函数符号。
+
+量词规则的参数顺序：
+
+```
+apply forall_elim  <proof> <term>
+apply exists_intro <proof> <var> <term>
+apply forall_intro <proof> <var> <term>
+apply exists_elim  <exists> <assumption> <proof> <term>
+```
+
+`forall_intro` 与 `exists_elim` 的 term 是新鲜常量（eigenconstant/witness）；
+它不能出现在相关前提、结论或未解除假设中。`exists_elim` 的 assumption 必须是
+`φ[t/x]` 形式的 `assume` 节点。
 
 作用域规则的参数顺序：
 
 ```
 apply impl_intro <assumption> <proof>
-apply or_elim    <disj> <assumption> <proof> <assumption> <proof>
-apply iff_intro  <assumption> <proof> <assumption> <proof>
-apply not_intro  <assumption> <proof> <proof>
-apply not_elim   <assumption> <proof> <proof>
+apply exists_elim <exists> <assumption> <proof> <term>
 ```
 
 `validate` 默认要求根节点的自由假设集合为空（所有假设均已解除）。
@@ -162,13 +182,15 @@ GODOT=godot   # 或 D:/Godot/Godot_v4.7.2-stable_win64_console.exe --headless
 
 $GODOT --headless --path . -s res://tests/run_cli_script.gd     # CLI 验收脚本 A–G
 $GODOT --headless --path . -s res://tests/run_scoped_cli.gd     # 作用域规则 CLI
+$GODOT --headless --path . -s res://tests/run_quantifiers.gd    # 一阶量词核心与 CLI
+$GODOT --headless --path . -s res://tests/run_quantifier_ui.gd   # 量词渲染/规则卡/关卡 UI
 $GODOT --headless --path . -s res://tests/run_invalid_proofs.gd # 错误/不可靠证明的拒绝集
 $GODOT --headless --path . -s res://tests/run_book_examples.gd  # 教材改编证明
 $GODOT --headless --path . -s res://tests/run_stability.gd      # 解析/作用域/长链稳定性
-$GODOT --headless --path . -s res://tests/run_curriculum.gd     # 61 关解法与规则白名单
+$GODOT --headless --path . -s res://tests/run_curriculum.gd     # 70 关解法与规则白名单
 $GODOT --headless --path . -s res://tests/run_progress.gd       # 顺序解锁与进度持久化
 $GODOT --headless --path . -s res://tests/run_ui_model.gd       # UI 模型与场景 drop
-$GODOT --headless --path . -s res://tests/run_ui_contracts.gd   # 61 关加载与 UI 工厂契约
+$GODOT --headless --path . -s res://tests/run_ui_contracts.gd   # 70 关加载与 UI 工厂契约
 $GODOT --headless --path . -s res://tests/run_ui_layout.gd      # Compact/Comfort 公式卡尺寸
 $GODOT --headless --path . -s res://tests/run_scope_limits.gd   # 五层 Assume 深度/关闭/Undo
 $GODOT --headless --path . -s res://tests/run_ui_scoped.gd      # 假设浮窗与作用域卡
@@ -184,20 +206,22 @@ $GODOT --headless --path . -s res://tests/run_title_idle.gd     # 标题页/弹�
 | 套件 | 断言数 | 失败 |
 |---|---:|---:|
 | `run_cli_script`（7 个脚本） | 44 | 0 |
-| `run_scoped_cli` | 25 | 0 |
-| `run_invalid_proofs` | 50 | 0 |
-| `run_book_examples`（17 题） | 17 | 0 |
-| `run_stability` | 1177 | 0 |
-| `run_curriculum` | 1389 | 0 |
-| `run_progress` | 40 | 0 |
+| `run_scoped_cli` | 14 | 0 |
+| `run_quantifiers` | 93 | 0 |
+| `run_quantifier_ui` | 69 | 0 |
+| `run_invalid_proofs` | 46 | 0 |
+| `run_book_examples`（6 题） | 6 | 0 |
+| `run_stability` | 1172 | 0 |
+| `run_curriculum` | 1106 | 0 |
+| `run_progress` | 46 | 0 |
 | `run_ui_model` | 103 | 0 |
-| `run_ui_contracts` | 967 | 0 |
+| `run_ui_contracts` | 1158 | 0 |
 | `run_ui_layout` | 49 | 0 |
 | `run_scope_limits` | 23 | 0 |
-| `run_ui_scoped` | 246 | 0 |
-| `run_chapter_ui` | 43 | 0 |
-| `run_shortcuts` | 35 | 0 |
-| `run_formula_builder` | 22 | 0 |
+| `run_ui_scoped` | 237 | 0 |
+| `run_chapter_ui` | 49 | 0 |
+| `run_shortcuts` | 46 | 0 |
+| `run_formula_builder` | 27 | 0 |
 | `run_audio_smoke` | 943 | 0 |
 | `run_title_idle` | 47 | 0 |
 
@@ -293,14 +317,14 @@ ui/title_page.gd           标题页、四张规则卡与 Credits/Settings 入�
 ui/title_modal.gd          Credits/Settings 共用的纸质弹窗外壳
 ui/credits_modal.gd        标题页 Credits（音乐/音效/字体授权）
 ui/settings_modal.gd       标题页设置（Music/SFX/静音/全屏/卡片尺寸）
-ui/level_bank.gd           7 章、61 关的课程、规则解锁与关卡数据
+ui/level_bank.gd           8 章、70 关的课程、规则解锁与关卡数据
 ui/progress_store.gd       顺序解锁、挑战状态与 user:// 进度持久化
 ui/chapter_tab.gd          章节标签（进度/锁定/选中）
 ui/rule_intro_card.gd      首次进入章节的新规则介绍卡
 ui/*.gd                    卡片、槽、画布、目标、调色板、样式等
-logic/                     公式 AST、解析器、规则、证明树、验证结果
+logic/                     公式 AST、量词替换工具、解析器、规则、证明树、验证结果
 cli/                       无头 CLI 会话与入口
-tests/                     13 个无头测试入口 + CLI 验收脚本
+tests/                     19 个无头测试入口 + CLI 验收脚本
 audio/                     SFX 池、BGM、总线布局、授权文件
 audio/sfx/paper/           纸张音效变体（连续播放不重复同一录音）
 audio/sfx/typing/          Formula Builder 的键盘敲击音
@@ -313,7 +337,7 @@ ui/props/                  Rain / Wet / Slippery / Dangerous 图标
 
 ### 关卡与章节
 
-内置 **7 章、61 关**（`ui/level_bank.gd`）：前 6 章各有 **6 核心 + 3 可选挑战**，第 7 章有 **6 核心 + 1 可选挑战**（42 核心 + 19 可选）。可选关不影响章节解锁。
+内置 **8 章、70 关**（`ui/level_bank.gd`）：前 7 章各有 **6 核心 + 3 可选挑战**，第 8 章有 **6 核心 + 3 可选挑战**（48 核心 + 22 可选）。可选关不影响章节解锁。
 
 1. **First Moves** — →E、∧E、∧I、~~E，第一关是拖拽教学。
 2. **Suppose...** — 通过 ASSUME 浮窗学习 →I。
@@ -322,8 +346,9 @@ ui/props/                  Rain / Wet / Slippery / Dangerous 图标
 5. **Contradiction** — ¬I，以及用 ¬I + ~~E 组合出 ¬E。
 6. **Synthesis** — 用矛盾推导出 ~~I，并完成更长的混合证明。
 7. **Grand Finale** — 没有新规则；Peirce、De Morgan、嵌套双条件等纯命题终极挑战。
+8. **Quantifiers** — ∀E、∀I、∃I、∃E；第 8 章累积 13 张规则卡，底部规则架可横向滚动；∃E 使用 Assume 窗口生成的 witness marker。
 
-章节数据包含稳定关卡 id、教学标签和可选挑战标记。每章完成前 6 个核心关后，第 7/8/9 关作为普通编号的 optional 关解锁；顶部栏会同时出现 **NEXT**（本章下一关，通常是第 7 关）和 **NEXT CHAPTER**（下一章第 1 关）。`tests/run_curriculum.gd` 会为每一关运行 CLI 解题脚本，并断言只使用了该章已解锁的规则；新增关卡来自 The Natural Deduction Pack 的命题逻辑部分（4.1–4.6），未引入量词或 identity。
+章节数据包含稳定关卡 id、教学标签和可选挑战标记。每章完成前 6 个核心关后，第 7/8/9 关作为普通编号的 optional 关解锁；顶部栏会同时出现 **NEXT**（本章下一关，通常是第 7 关）和 **NEXT CHAPTER**（下一章第 1 关）。`tests/run_curriculum.gd` 会为每一关运行 CLI 解题脚本，并断言只使用了该章已解锁的规则；命题关卡来自 The Natural Deduction Pack 4.1–4.6，第 8 章量词关卡来自 4.7–4.8，仍未引入 identity（=）。
 
 进度保存到 `user://progress.cfg`；章节页显示每章核心关完成数、可选关完成状态和总进度。每章第 7/8/9 关都是 optional，完成前 6 个核心关即可进入下一章。未学到的规则卡会隐藏，ASSUME 在第二章才出现，第一次进入章节时会显示新规则介绍卡。
 
@@ -331,10 +356,10 @@ ui/props/                  Rain / Wet / Slippery / Dangerous 图标
 
 ## 已知限制
 
-- 当前版本只覆盖命题逻辑（L1）；∀/∃ 量词、谓词项与 identity（=）尚未实现，The Natural Deduction Pack 的 4.7–4.10 仍留作后续里程碑。
+- 逻辑内核、CLI 与游戏 UI 已支持一阶量词 ∀/∃、谓词应用与常量/变量项（四条量词规则，第 8 章）。函数符号、identity（=）与 alpha-equivalence 仍未实现。
 - 进度保存在 `user://progress.cfg`；目前没有游戏内“重置进度”按钮（可手动删除该文件）。
 - 章节按顺序解锁；挑战关开放后不影响下一章解锁。
-- 全量规则架有 9 张卡，但按章节隐藏未学规则；`ds`、`lem` 与完整作用域卡目前仅供 CLI/核心使用（`create_rule_block` 仍可创建作用域卡）。
+- 命题 palette 有 9 张卡，第 8 章追加 4 张量词卡（规则架 13 张，可横向滚动）；按章节隐藏未学规则。旧的作用域/CLI-only 规则卡已移除，命题规则统一由玩家可见的组合卡完成。
 - CLI 的 `validate` 只验证「最后生成的规则节点」，不自动寻找树中某个匹配目标的节点。
 - `ui/demo_puzzle.gd` 与 `ui/canvas.gd` 中的 Godot 原生 drag/drop 接口是早期/测试用残留。
 - `run_ui_scoped` 退出时会打印 RID/ObjectDB 泄漏警告（`main.queue_free()` 后未等待一帧），不影响断言结果。

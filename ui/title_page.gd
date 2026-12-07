@@ -95,7 +95,7 @@ func _ready() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(box)
 
-	_tagline = UiStyle.make_hint("A BLOCK PROOF PUZZLE", 24)
+	_tagline = UiStyle.make_hint("A BLOCK PROOF PUZZLE", UiStyle.TITLE)
 	_tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_tagline)
 
@@ -104,7 +104,7 @@ func _ready() -> void:
 	title_row.add_theme_constant_override("separation", 14)
 	title_row.custom_minimum_size = Vector2(960, 120)
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var natural := UiStyle.make_outlined_title("Natural", 88, UiStyle.coral())
+	var natural := UiStyle.make_logo("Natural", UiStyle.coral())
 	natural.clip_text = false
 	natural.custom_minimum_size = Vector2(320, 120)
 	natural.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -115,7 +115,7 @@ func _ready() -> void:
 	title_arrow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	title_arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title_row.add_child(title_arrow)
-	var deduction := UiStyle.make_outlined_title("Deduction", 88, UiStyle.lavender())
+	var deduction := UiStyle.make_logo("Deduction", UiStyle.lavender())
 	deduction.clip_text = false
 	deduction.custom_minimum_size = Vector2(400, 120)
 	deduction.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -156,7 +156,7 @@ func _ready() -> void:
 		plate.tooltip_text = RuleMetaRes.title(rule_id)
 		plate.add_theme_stylebox_override(
 			"panel",
-			UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 14, 3, true)
+			UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 14, UiStyle.STROKE_BODY, true)
 		)
 		var icon = RuleIconRes.new()
 		icon.setup(rule_id)
@@ -184,7 +184,7 @@ func _ready() -> void:
 	_play = Button.new()
 	_play.text = "PLAY"
 	_play.custom_minimum_size = Vector2(300, 82)
-	UiStyle.style_button(_play, UiStyle.coral(), 30)
+	UiStyle.style_button(_play, UiStyle.coral(), UiStyle.BANNER)
 	_play.pressed.connect(func() -> void: play_pressed.emit())
 	_play.mouse_entered.connect(_on_button_hover.bind(_play, true))
 	_play.mouse_exited.connect(_on_button_hover.bind(_play, false))
@@ -195,7 +195,7 @@ func _ready() -> void:
 	_levels = Button.new()
 	_levels.text = "LEVELS"
 	_levels.custom_minimum_size = Vector2(300, 82)
-	UiStyle.style_button(_levels, UiStyle.lavender(), 24)
+	UiStyle.style_button(_levels, UiStyle.lavender(), UiStyle.TITLE)
 	_levels.pressed.connect(func() -> void: levels_pressed.emit())
 	_levels.mouse_entered.connect(_on_button_hover.bind(_levels, true))
 	_levels.mouse_exited.connect(_on_button_hover.bind(_levels, false))
@@ -291,14 +291,14 @@ func _formula_chip(text: String, token_size: int, font_size: int, tag: String) -
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override(
 		"panel",
-		UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 10, 2, true)
+		UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 10, UiStyle.STROKE_HAIRLINE, true)
 	)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 5)
 	panel.add_child(row)
 	if not tag.is_empty():
-		var tag_label := UiStyle.make_display_label(tag, 9, UiStyle.muted_text())
+		var tag_label := UiStyle.make_caption(tag, UiStyle.muted_text())
 		tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(tag_label)
 	var visual := FormulaVisualRes.new()
@@ -365,7 +365,7 @@ func _add_utility_button(parent: HBoxContainer, text: String, color: Color) -> B
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(180, 48)
-	UiStyle.style_button(button, color, 15)
+	UiStyle.style_button(button, color, UiStyle.BODY)
 	button.mouse_entered.connect(_on_button_hover.bind(button, true))
 	button.mouse_exited.connect(_on_button_hover.bind(button, false))
 	var wrap := _wrap_center(button)

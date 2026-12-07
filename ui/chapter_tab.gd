@@ -31,7 +31,7 @@ func setup(
 	selected = p_selected
 	locked = not bool(p_progress.get("unlocked", false))
 	add_to_group("nd_chapter_tab")
-	custom_minimum_size = Vector2(168, 76)
+	custom_minimum_size = Vector2(200, 76)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = (
 		Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
@@ -58,19 +58,15 @@ func setup(
 
 	var number_text := "%02d" % (p_index + 1)
 	var title_text := "%s %s" % [number_text, str(data.get("title", "")).to_upper()]
-	var title := UiStyle.make_display_label(title_text, 13, UiStyle.text_color())
+	var title := UiStyle.make_option(title_text, UiStyle.text_color())
 	title.clip_text = true
 	box.add_child(title)
 
-	var subtitle := UiStyle.make_display_label(
-		str(data.get("subtitle", "")),
-		9,
-		UiStyle.border_color()
-	)
+	var subtitle := UiStyle.make_caption(str(data.get("subtitle", "")), UiStyle.border_color())
 	subtitle.clip_text = true
 	box.add_child(subtitle)
 
-	_status = UiStyle.make_display_label(_progress_text(), 10, UiStyle.muted_text())
+	_status = UiStyle.make_caption(_progress_text(), UiStyle.muted_text())
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(_status)
 	_refresh_style()

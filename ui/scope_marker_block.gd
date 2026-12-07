@@ -35,7 +35,7 @@ func _customize_open_button() -> void:
 	_edit_button.text = "EDIT"
 	_edit_button.custom_minimum_size = Vector2(52, UiStyle.BLOCK_CONTROL_HEIGHT)
 	_edit_button.tooltip_text = "Edit this assumption and all of its copies."
-	UiStyle.style_block_button(_edit_button, scope_color, 14)
+	UiStyle.style_block_button(_edit_button, scope_color, UiStyle.LABEL)
 	_edit_button.pressed.connect(_on_edit)
 	if _header != null:
 		_header.add_child(_edit_button)
@@ -43,7 +43,7 @@ func _customize_open_button() -> void:
 	_open_button.text = "OPEN"
 	_open_button.custom_minimum_size = Vector2(52, UiStyle.BLOCK_CONTROL_HEIGHT)
 	_open_button.tooltip_text = "Reopen this assumption window."
-	UiStyle.style_block_button(_open_button, scope_color, 14)
+	UiStyle.style_block_button(_open_button, scope_color, UiStyle.LABEL)
 	_open_button.pressed.connect(_on_open)
 	if _header != null:
 		_header.add_child(_open_button)
@@ -96,6 +96,13 @@ func get_scope_assumption_formula():
 
 func get_scope_proof_block():
 	return conclusion_block
+
+## Formula proved by the branch, i.e. ψ in `[φ(c)] ... ψ`.
+func get_scope_conclusion_formula():
+	var block = get_scope_proof_block()
+	if block == null or not is_instance_valid(block):
+		return null
+	return block.get_result_formula()
 
 func get_window_record():
 	return window_record

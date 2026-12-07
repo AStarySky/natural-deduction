@@ -1,15 +1,20 @@
 extends RefCounted
 
-## Recursive-descent parser for propositional formulas.
+## Recursive-descent parser for propositional and first-order formulas.
 ##
 ## Supported connectives: ~ & | -> <->
-## Precedence (high to low): ~ > & > | > -> > <->, with -> and <-> right-associative.
+## Quantifiers: forall/exists (ASCII) and ∀/∃ (input aliases); output is ASCII.
+## Predicate applications: P(x), R(x, y). Terms are constants/variables only.
+## Precedence (high to low): ~/quantifiers > & > | > -> > <->, with -> and
+## <-> right-associative. Quantifiers have tight scope: `forall x. P(x) & Q`
+## parses as `(forall x. P(x)) & Q`.
 ## Atoms may be multi-character; whitespace is ignored between tokens.
 
 const FormulaRes = preload("res://logic/formula.gd")
+const FormulaOpsRes = preload("res://logic/formula_ops.gd")
 const ParseResultRes = preload("res://logic/parse_result.gd")
 
-enum Tok { ATOM, NOT, AND, OR, IMPLIES, IFF, LPAREN, RPAREN, EOF }
+enum Tok { ATOM, NOT, AND, OR, IMPLIES, IFF, LPAREN, RPAREN, COMMA, DOT, FORALL, EXISTS, EOF }
 
 ## A lexical token with a 1-based source position.
 class Token:
@@ -22,7 +27,7 @@ class Token:
 		text = p_text
 		position = p_position
 
-const DELIMITERS := "~&|()-<>↔→"
+const DELIMITERS := "~&|()-<>↔→,.∀∃"
 
 var _text: String = ""
 var _tokens: Array[Token] = []
@@ -112,6 +117,18 @@ func _tokenize() -> bool:
 		elif character == "→":
 			_tokens.append(Token.new(Tok.IMPLIES, "->", position))
 			index += 1
+		elif character == "∀":
+			_tokens.append(Token.new(Tok.FORALL, character, position))
+			index += 1
+		elif character == "∃":
+			_tokens.append(Token.new(Tok.EXISTS, character, position))
+			index += 1
+		elif character == ",":
+			_tokens.append(Token.new(Tok.COMMA, character, position))
+			index += 1
+		elif character == ".":
+			_tokens.append(Token.new(Tok.DOT, character, position))
+			index += 1
 		elif character == ">":
 			_set_error(
 				"unexpected character '>' at position %d; implication is written '->' and biconditional '<->'"
@@ -129,7 +146,13 @@ func _tokenize() -> bool:
 			if index == start:
 				_set_error("unexpected character '%s' at position %d" % [character, position], position)
 				return false
-			_tokens.append(Token.new(Tok.ATOM, _text.substr(start, index - start), position))
+			var word := _text.substr(start, index - start)
+			if word == "forall":
+				_tokens.append(Token.new(Tok.FORALL, word, position))
+			elif word == "exists":
+				_tokens.append(Token.new(Tok.EXISTS, word, position))
+			else:
+				_tokens.append(Token.new(Tok.ATOM, word, position))
 
 	_tokens.append(Token.new(Tok.EOF, "", length + 1))
 	return true
@@ -197,20 +220,57 @@ func _parse_and() -> FormulaRes:
 		left = FormulaRes.new(FormulaRes.Kind.AND, "", left, right)
 	return left
 
-## unary := '~' unary | primary
+## unary := '~' unary | quantifier | primary
 func _parse_unary() -> FormulaRes:
 	if _match(Tok.NOT):
 		var child := _parse_unary()
 		if child == null:
 			return null
 		return FormulaRes.new(FormulaRes.Kind.NOT, "", child)
+	if _peek().type == Tok.FORALL or _peek().type == Tok.EXISTS:
+		return _parse_quantifier()
 	return _parse_primary()
 
-## primary := atom | '(' implication ')'
+## quantifier := (FORALL | EXISTS) IDENT ['.'] unary
+func _parse_quantifier() -> FormulaRes:
+	var quantifier := _advance()
+	var quantifier_kind := (
+		FormulaRes.Kind.FORALL
+		if quantifier.type == Tok.FORALL
+		else FormulaRes.Kind.EXISTS
+	)
+	var binder := _peek()
+	if (
+		binder.type != Tok.ATOM
+		or not FormulaOpsRes.is_term_name(binder.text)
+	):
+		_set_error(
+			"expected a variable name after %s at position %d, got %s"
+			% [_token_desc(quantifier), binder.position, _token_desc(binder)],
+			binder.position
+		)
+		return null
+	_advance()
+	_match(Tok.DOT)
+	var body := _parse_unary()
+	if body == null:
+		return null
+	return FormulaRes.new(
+		quantifier_kind,
+		"",
+		body,
+		null,
+		null,
+		binder.text
+	)
+
+## primary := predicate | atom | '(' iff ')'
 func _parse_primary() -> FormulaRes:
 	var token := _peek()
 	if token.type == Tok.ATOM:
 		_advance()
+		if _peek().type == Tok.LPAREN:
+			return _parse_predicate(token)
 		return FormulaRes.new(FormulaRes.Kind.ATOM, token.text)
 
 	if token.type == Tok.LPAREN:
@@ -235,6 +295,71 @@ func _parse_primary() -> FormulaRes:
 		token.position
 	)
 	return null
+
+## predicate := IDENT '(' term { ',' term } ')'
+func _parse_predicate(name_token: Token) -> FormulaRes:
+	if not FormulaOpsRes.is_term_name(name_token.text):
+		_set_error(
+			"invalid predicate name '%s' at position %d"
+			% [name_token.text, name_token.position],
+			name_token.position
+		)
+		return null
+	_advance()  # '('
+	if _peek().type == Tok.RPAREN:
+		_set_error(
+			"predicate '%s' needs at least one term at position %d; write '%s' for a proposition"
+			% [name_token.text, _peek().position, name_token.text],
+			_peek().position
+		)
+		return null
+	var terms: Array = []
+	while true:
+		var term_token := _peek()
+		if (
+			term_token.type != Tok.ATOM
+			or not FormulaOpsRes.is_term_name(term_token.text)
+		):
+			_set_error(
+				"expected a term identifier at position %d, got %s"
+				% [term_token.position, _token_desc(term_token)],
+				term_token.position
+			)
+			return null
+		_advance()
+		terms.append(term_token.text)
+		if _peek().type == Tok.LPAREN:
+			_set_error(
+				"function terms are not supported at position %d; use constants/variables only"
+				% _peek().position,
+				_peek().position
+			)
+			return null
+		if not _match(Tok.COMMA):
+			break
+		if _peek().type == Tok.RPAREN:
+			_set_error(
+				"expected a term after ',' at position %d"
+				% _peek().position,
+				_peek().position
+			)
+			return null
+	var closing := _peek()
+	if closing.type != Tok.RPAREN:
+		_set_error(
+			"expected ')' at position %d, got %s"
+			% [closing.position, _token_desc(closing)],
+			closing.position
+		)
+		return null
+	_advance()
+	return FormulaRes.new(
+		FormulaRes.Kind.PRED,
+		name_token.text,
+		null,
+		null,
+		terms
+	)
 
 ## Return the current token without consuming it.
 func _peek() -> Token:

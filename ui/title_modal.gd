@@ -67,7 +67,7 @@ func _build_shell(title_text: String, width: float) -> void:
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(header)
 
-	var title := UiStyle.make_display_label(title_text, 28, UiStyle.text_color())
+	var title := UiStyle.make_title(title_text, UiStyle.text_color())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
@@ -92,7 +92,7 @@ func _build_body(_target: VBoxContainer) -> void:
 func _make_action_button(
 	text: String,
 	color: Color,
-	font_size: int = 16,
+	font_size: int = UiStyle.BODY,
 	width: float = 180.0
 ) -> Button:
 	var button := Button.new()

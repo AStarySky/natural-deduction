@@ -82,25 +82,61 @@ static func rule_color(rule_id: String) -> Color:
 		return Color8(185, 241, 141)
 	if rule_id.begins_with("or_intro"):
 		return Color8(143, 227, 200)
-	if rule_id == "ds" or rule_id == "or_elim":
-		return Color8(143, 227, 200)
 	if rule_id == "or_elim_impl":
 		return Color8(161, 230, 209)
-	if rule_id == "iff_intro":
-		return Color8(199, 166, 216)
 	if rule_id == "iff_intro_impl":
 		return Color8(214, 185, 228)
 	if rule_id == "iff_elim":
 		return Color8(231, 154, 168)
-	if rule_id == "not_intro" or rule_id == "not_elim":
-		return Color8(246, 204, 141)
-	if rule_id == "not_intro_impl" or rule_id == "not_elim_impl":
+	if rule_id == "not_intro_impl":
 		return Color8(248, 198, 150)
-	if rule_id == "lem":
-		return Color8(246, 204, 141)
 	if rule_id.begins_with("double_neg"):
 		return Color8(199, 166, 216)
+	if rule_id.begins_with("forall"):
+		return Color8(150, 190, 235)
+	if rule_id.begins_with("exists"):
+		return Color8(240, 175, 145)
 	return body_background()
+
+## --- Type scale ---------------------------------------------------------
+## Sizes are named by role, never by pixel. One progression, all even numbers
+## so glyphs land on whole pixels at any window scale. Call sites must use
+## these constants or the role factories below, not raw literals.
+
+const CAPTION := 12
+const LABEL := 14
+const BODY := 16
+const HEADING := 20
+const TITLE := 26
+const BANNER := 34
+## The title-page wordmark is a logo, not text; it sits outside the scale.
+const LOGO := 88
+
+## --- Stroke scale -------------------------------------------------------
+## Three weights, like the type scale. Hairline is for detail inside a shape,
+## body for icon strokes and slot rims, frame for card and panel outlines.
+
+const STROKE_HAIRLINE := 2
+const STROKE_BODY := 3
+const STROKE_FRAME := 4
+
+## --- Formula scale ------------------------------------------------------
+## Formula text pairs a font size with the box that holds an atom picture.
+## The box is always ~1.75x the font, so predicate letters and pictograms keep
+## the same optical weight at every density.
+
+const FORMULA_TILE := 14
+const FORMULA_CARD := 16
+const FORMULA_RESULT := 18
+const FORMULA_COMFORT := 20
+
+static func formula_token_size(font_size: int) -> int:
+	return int(round(font_size * 1.75))
+
+## Formula glyph strokes (quantifier marks, arrows) follow the formula font size
+## but snap to whole pixels, so they always land on the stroke scale.
+static func formula_stroke(font_size: int) -> float:
+	return maxf(float(STROKE_HAIRLINE), round(font_size * 0.15))
 
 ## --- Fonts ---------------------------------------------------------------
 
@@ -138,7 +174,7 @@ static func panel_style(
 	bg: Color,
 	border: Color = Color.TRANSPARENT,
 	radius: int = 12,
-	border_width: int = 3,
+	border_width: int = STROKE_BODY,
 	with_shadow: bool = true
 ) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -164,7 +200,7 @@ static func panel_style(
 
 ## Chunky tile/card: thicker outline and a touch more rounding.
 static func card_style(bg: Color, border: Color = border_color(), radius: int = 14) -> StyleBoxFlat:
-	var box := panel_style(bg, border, radius, 4, true)
+	var box := panel_style(bg, border, radius, STROKE_FRAME, true)
 	box.content_margin_left = 12.0
 	box.content_margin_top = 10.0
 	box.content_margin_right = 12.0
@@ -173,7 +209,7 @@ static func card_style(bg: Color, border: Color = border_color(), radius: int = 
 
 ## Inset slot/socket: cream or tinted with a plum rim.
 static func slot_style(bg: Color = Color(1, 1, 1, 0.28), border: Color = border_color()) -> StyleBoxFlat:
-	var box := panel_style(bg, border, 10, 3, false)
+	var box := panel_style(bg, border, 10, STROKE_BODY, false)
 	box.content_margin_left = 6.0
 	box.content_margin_top = 5.0
 	box.content_margin_right = 6.0
@@ -184,27 +220,42 @@ static func empty_style() -> StyleBoxEmpty:
 	return StyleBoxEmpty.new()
 
 ## --- Labels --------------------------------------------------------------
+## Role factories. Weight pairs with size: the small roles stay light so they
+## recede, the display roles go heavy so they lead. Prose uses Nunito; chrome
+## and headings use Baloo 2.
 
-static func make_label(text: String, font_size: int = 15) -> Label:
-	return make_label_colored(text, font_size, text_color())
+## Slot captions, corner badges and status tags ("GOAL", "ASSUME", "AUDIO").
+static func make_caption(text: String, color: Color = Color(0, 0, 0, 1)) -> Label:
+	return _label(text, display_font(700), CAPTION, color)
 
-## Body label using Nunito (badges, status, small supporting text).
-static func make_label_colored(text: String, font_size: int, color: Color) -> Label:
+## Button faces, option labels and other secondary chrome.
+static func make_option(text: String, color: Color = Color(0, 0, 0, 1)) -> Label:
+	return _label(text, display_font(700), LABEL, color)
+
+## Running prose: rule descriptions, blurbs, modal body copy.
+static func make_body(text: String, color: Color = Color(0, 0, 0, 1)) -> Label:
+	return _label(text, body_font(600), BODY, color)
+
+## Card and panel titles.
+static func make_heading(text: String, color: Color = Color(0, 0, 0, 1)) -> Label:
+	return _label(text, display_font(800), HEADING, color)
+
+## Modal and page titles.
+static func make_title(text: String, color: Color = Color(0, 0, 0, 1)) -> Label:
+	return _label(text, display_font(800), TITLE, color)
+
+## Page banner with the thick plum outline.
+static func make_banner(text: String, fill: Color = cream()) -> Label:
+	return _outlined(text, BANNER, fill)
+
+## Title-page wordmark.
+static func make_logo(text: String, fill: Color = cream()) -> Label:
+	return _outlined(text, LOGO, fill)
+
+static func _label(text: String, font: Font, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_override("font", body_font(800))
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
-
-## Chunky display label using Baloo 2 (titles, formulas, results).
-static func make_display_label(text: String, font_size: int, color: Color = Color(0, 0, 0, 1)) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_override("font", display_font(800))
+	label.add_theme_font_override("font", font)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", text_color() if color.a == 0.0 else color)
 	label.clip_text = true
@@ -212,35 +263,46 @@ static func make_display_label(text: String, font_size: int, color: Color = Colo
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
-## White/cream title with a thick plum outline, like Wordatro headings.
-static func make_outlined_title(text: String, font_size: int, fill: Color = cream()) -> Label:
-	var label := make_display_label(text, font_size, fill)
+static func _outlined(text: String, font_size: int, fill: Color) -> Label:
+	var label := _label(text, display_font(800), font_size, fill)
 	label.add_theme_color_override("font_outline_color", border_color())
 	label.add_theme_constant_override("outline_size", maxi(4, int(font_size * 0.18)))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label
 
+## Low-level primitive for text whose size is computed rather than chosen,
+## i.e. formula tokens. Chrome text must use the role factories above.
+static func make_display_label(text: String, font_size: int, color: Color = Color(0, 0, 0, 1)) -> Label:
+	return _label(text, display_font(800), font_size, color)
+
+## Real advance width of a token at a size. Role labels clip, which zeroes their
+## minimum width, so formula tokens need an explicit box; measuring beats
+## guessing a factor because the row stays tight at every density.
+static func measure_text(text: String, font_size: int) -> float:
+	return display_font(800).get_string_size(
+		text,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		font_size
+	).x
+
+static func make_label_colored(text: String, font_size: int, color: Color) -> Label:
+	return _label(text, body_font(600), font_size, color)
+
 ## Marker/handwritten hint using Patrick Hand.
-static func make_hint(text: String, font_size: int = 13) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_override("font", display_font(800))
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", border_color())
+static func make_hint(text: String, font_size: int = BODY) -> Label:
+	var label := _label(text, display_font(800), font_size, border_color())
 	label.clip_text = false
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size = Vector2(0, font_size + 5)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
 ## Small formula text factory (content labels on tiles and result strips).
-static func make_formula_label(text: String, font_size: int = 15, color: Color = Color(0, 0, 0, 1)) -> Label:
+static func make_formula_label(text: String, font_size: int = BODY, color: Color = Color(0, 0, 0, 1)) -> Label:
 	var label := make_display_label(text, font_size, color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	return label
 
 ## --- Misc factories ------------------------------------------------------
@@ -254,7 +316,7 @@ static func make_drag_preview(text: String, accent_color: Color) -> Control:
 	panel.custom_minimum_size = Vector2(190, 44)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.modulate = Color(1.0, 1.0, 1.0, 0.92)
-	var label := make_display_label(text, 15, text_color())
+	var label := make_option(text, text_color())
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	panel.add_child(label)
@@ -264,7 +326,7 @@ static func make_drag_preview(text: String, accent_color: Color) -> Control:
 
 const BLOCK_CONTROL_HEIGHT := 26.0
 const BLOCK_CONTROL_RADIUS := 10
-const BLOCK_CONTROL_BORDER := 2
+const BLOCK_CONTROL_BORDER := STROKE_HAIRLINE
 const BLOCK_CONTROL_PAD_X := 4.0
 const BLOCK_CONTROL_PAD_Y := 2.0
 
@@ -281,8 +343,8 @@ static func block_control_style(
 	box.content_margin_bottom = BLOCK_CONTROL_PAD_Y
 	return box
 
-static func style_block_button(button: Button, bg: Color, font_size: int = 14) -> void:
-	button.add_theme_font_override("font", display_font(800))
+static func style_block_button(button: Button, bg: Color, font_size: int = LABEL) -> void:
+	button.add_theme_font_override("font", display_font(700))
 	button.add_theme_font_size_override("font_size", font_size)
 	button.add_theme_color_override("font_color", text_color())
 	button.add_theme_color_override("font_hover_color", text_color())
@@ -294,7 +356,7 @@ static func style_block_button(button: Button, bg: Color, font_size: int = 14) -
 	button.add_theme_stylebox_override("focus", block_control_style(bg, accent()))
 
 ## Apply the chunky Wordatro-style button skin to a standard Button.
-static func style_button(button: Button, bg: Color, font_size: int = 16, border_width: int = 3) -> void:
+static func style_button(button: Button, bg: Color, font_size: int = BODY, border_width: int = STROKE_BODY) -> void:
 	button.add_theme_font_override("font", display_font(800))
 	button.add_theme_font_size_override("font_size", font_size)
 	button.add_theme_color_override("font_color", text_color())

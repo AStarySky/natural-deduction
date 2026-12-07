@@ -84,7 +84,7 @@ func setup_rule(p_rule_id: String, p_shortcut: int = 0) -> void:
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_theme_stylebox_override(
 		"panel",
-		UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 9, 2, false)
+		UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 9, UiStyle.STROKE_HAIRLINE, false)
 	)
 	var icon = RuleIconRes.new()
 	icon.setup(rule_id)
@@ -104,7 +104,7 @@ func setup_rule(p_rule_id: String, p_shortcut: int = 0) -> void:
 		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pip.add_theme_stylebox_override(
 			"panel",
-			UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 4, 1, false)
+			UiStyle.panel_style(UiStyle.cream(), UiStyle.border_color(), 4, UiStyle.STROKE_HAIRLINE, false)
 		)
 		pips.add_child(pip)
 	if RulesRes.takes_extra(rule_id):
@@ -114,9 +114,24 @@ func setup_rule(p_rule_id: String, p_shortcut: int = 0) -> void:
 		extra_pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		extra_pip.add_theme_stylebox_override(
 			"panel",
-			UiStyle.panel_style(UiStyle.coral(), UiStyle.border_color(), 2, 1, false)
+			UiStyle.panel_style(UiStyle.coral(), UiStyle.border_color(), 2, UiStyle.STROKE_HAIRLINE, false)
 		)
 		pips.add_child(extra_pip)
+	for key in RulesRes.named_extra_keys(rule_id):
+		var named_pip := Panel.new()
+		named_pip.custom_minimum_size = Vector2(8, 8)
+		named_pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		named_pip.add_theme_stylebox_override(
+			"panel",
+			UiStyle.panel_style(
+				UiStyle.sky() if key == "var" else UiStyle.cream(),
+				UiStyle.border_color(),
+				4,
+				UiStyle.STROKE_HAIRLINE,
+				false
+			)
+		)
+		pips.add_child(named_pip)
 
 	if p_shortcut > 0:
 		_add_shortcut_badge(p_shortcut)
@@ -137,14 +152,14 @@ func _add_shortcut_badge(number: int) -> void:
 	badge.offset_right = -4.0
 	badge.offset_bottom = 22.0
 	var badge_box := UiStyle.panel_style(
-		UiStyle.cream(), UiStyle.border_color(), 10, 2, false
+		UiStyle.cream(), UiStyle.border_color(), 10, UiStyle.STROKE_HAIRLINE, false
 	)
 	badge_box.content_margin_left = 0.0
 	badge_box.content_margin_top = 0.0
 	badge_box.content_margin_right = 0.0
 	badge_box.content_margin_bottom = 0.0
 	badge.add_theme_stylebox_override("panel", badge_box)
-	var label := UiStyle.make_display_label(str(number), 10, UiStyle.text_color())
+	var label := UiStyle.make_caption(str(number), UiStyle.text_color())
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.custom_minimum_size = Vector2(20, 20)
@@ -291,7 +306,7 @@ func _build_formula_tile(p_formula: FormulaRes, fill: Color, seed_value: int) ->
 	_formula_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header.add_child(_formula_badge)
 	if _is_assumption_tile:
-		_formula_tag = UiStyle.make_display_label("ASSUME", int(metrics.get("tag_font_size", 9)), UiStyle.muted_text())
+		_formula_tag = UiStyle.make_caption("ASSUME", UiStyle.muted_text())
 		_formula_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_formula_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_header.add_child(_formula_tag)
@@ -305,7 +320,7 @@ func _build_formula_tile(p_formula: FormulaRes, fill: Color, seed_value: int) ->
 	_corner_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(_corner_badge)
 	if _is_assumption_tile:
-		_corner_tag = UiStyle.make_display_label("ASSUME", int(metrics.get("tag_font_size", 9)), UiStyle.muted_text())
+		_corner_tag = UiStyle.make_caption("ASSUME", UiStyle.muted_text())
 		_corner_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_overlay.add_child(_corner_tag)
 
@@ -355,11 +370,8 @@ func _apply_formula_geometry() -> void:
 		_corner_badge.custom_minimum_size = Vector2(float(metrics["badge_size"]), float(metrics["badge_size"]))
 		_corner_badge.position = Vector2(float(metrics["corner_inset"]), float(metrics["corner_inset"]))
 		_corner_badge.size = Vector2(float(metrics["badge_size"]), float(metrics["badge_size"]))
-	if _formula_tag != null:
-		_formula_tag.add_theme_font_size_override("font_size", int(metrics.get("tag_font_size", 9)))
 	if _corner_tag != null:
 		_corner_tag.visible = compact
-		_corner_tag.add_theme_font_size_override("font_size", int(metrics.get("tag_font_size", 9)))
 		_corner_tag.position = Vector2(float(metrics["corner_inset"]) + float(metrics["badge_size"]) + 4.0, float(metrics["corner_inset"]))
 	if _formula_visual != null:
 		_formula_visual.set_metrics(
@@ -380,7 +392,7 @@ func _refresh_formula_badge() -> void:
 			color,
 			UiStyle.border_color(),
 			int(metrics["badge_radius"]),
-			1,
+			UiStyle.STROKE_HAIRLINE,
 			false
 		)
 		box.content_margin_left = 0.0

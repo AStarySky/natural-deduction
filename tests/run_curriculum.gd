@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Validates the whole chapter curriculum:
-## - seven chapters, each with six core levels and optional challenges
+## - eight chapters, each with six core levels and optional challenges
 ## - every level has metadata and a solution
 ## - every solution validates through the same CLI/ProofTree path as the UI
 ## - solutions only use rules unlocked by their chapter
@@ -9,16 +9,6 @@ extends SceneTree
 const LevelBankRes = preload("res://ui/level_bank.gd")
 const SolutionsRes = preload("res://tests/level_solutions.gd")
 const CliSessionRes = preload("res://cli/cli_session.gd")
-
-const FORBIDDEN_RULES := [
-	"ds",
-	"lem",
-	"not_elim_impl",
-	"or_elim",
-	"iff_intro",
-	"not_intro",
-	"not_elim",
-]
 
 var checks: int = 0
 var failures: int = 0
@@ -29,12 +19,17 @@ func _initialize() -> void:
 	quit(0 if failures == 0 else 1)
 
 func _run() -> void:
-	_check(LevelBankRes.CHAPTERS.size() == 7, "curriculum has seven chapters")
-	_check(LevelBankRes.all_levels().size() == 61, "curriculum has 61 levels")
+	_check(LevelBankRes.CHAPTERS.size() == 8, "curriculum has eight chapters")
+	_check(LevelBankRes.all_levels().size() == 70, "curriculum has 70 levels")
 	_check(LevelBankRes.chapter_rules("ch1").size() == 4, "chapter 1 palette has four cards")
 	_check(LevelBankRes.chapter_rules("ch6").size() == 9, "chapter 6 palette has nine cards")
 	_check(LevelBankRes.chapter_rules("ch7").size() == 9, "chapter 7 palette has nine cards")
 	_check(LevelBankRes.chapter_new_rules("ch7").is_empty(), "chapter 7 introduces no new cards")
+	_check(LevelBankRes.chapter_rules("ch8").size() == 13, "chapter 8 palette has 13 cards")
+	_check(
+		LevelBankRes.chapter_new_rules("ch8").size() == 4,
+		"chapter 8 introduces four quantifier cards"
+	)
 	_check(
 		not LevelBankRes.unlocked_rule_ids("ch1-1").has("impl_intro"),
 		"chapter 1 has no assumption rule"
@@ -124,10 +119,6 @@ func _validate_level(level: Dictionary) -> void:
 		if rule_id == "premise" or rule_id == "assume":
 			continue
 		_check(allowed.has(rule_id), "%s uses unlocked rule '%s'" % [level_id, rule_id])
-		_check(
-			not FORBIDDEN_RULES.has(rule_id),
-			"%s avoids CLI-only rule '%s'" % [level_id, rule_id]
-		)
 
 ## Canonical key for a puzzle: its premise multiset plus its goal.
 func _problem_key(level: Dictionary) -> String:

@@ -739,4 +739,71 @@ const SOLUTIONS := {
 		"validate",
 	],
 
+	# Chapter 8 — quantifiers
+	"ch8-1": [
+		"apply forall_elim p1 a",
+		"validate",
+	],
+	"ch8-2": [
+		"apply forall_elim p1 c",
+		"apply forall_intro n1 y c",
+		"validate",
+	],
+	"ch8-3": [
+		"apply exists_intro p1 x a",
+		"validate",
+	],
+	"ch8-4": [
+		"assume P(a)",
+		"apply exists_intro a1 y a",
+		"apply exists_elim p1 a1 n1 a",
+		"validate",
+	],
+	"ch8-5": [
+		"assume P(c)",
+		"apply forall_elim p1 c",
+		"apply impl_elim a1 n1",
+		"apply forall_elim p2 c",
+		"apply impl_elim n2 n3",
+		"apply impl_intro a1 n4",
+		"apply forall_intro n5 x c",
+		"validate",
+	],
+	"ch8-6": [
+		"assume P(a)",
+		"apply forall_elim p2 a",
+		"apply impl_elim a1 n1",
+		"apply exists_intro n2 x a",
+		"apply exists_elim p1 a1 n3 a",
+		"validate",
+	],
+	"ch8-star": [
+		"apply and_elim_left p1",
+		"apply and_elim_right p1",
+		"apply forall_elim n1 c",
+		"apply forall_elim n2 c",
+		"apply and_intro n3 n4",
+		"apply forall_intro n5 z c",
+		"validate",
+	],
+	"ch8-star2": [
+		"assume P(a) & Q(a)",
+		"apply and_elim_left a1",
+		"apply and_elim_right a1",
+		"apply exists_intro n1 y a",
+		"apply exists_intro n2 z a",
+		"apply and_intro n3 n4",
+		"apply exists_elim p1 a1 n5 a",
+		"validate",
+	],
+	"ch8-star3": [
+		"assume exists y. R(a, y)",
+		"assume R(a, b)",
+		"apply exists_intro a2 y a",
+		"apply exists_intro n1 x b",
+		"apply exists_elim a1 a2 n2 b",
+		"apply exists_elim p1 a1 n3 a",
+		"validate",
+	],
+
 }

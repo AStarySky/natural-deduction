@@ -48,10 +48,10 @@ class DotGlyph:
 			return
 		match mode:
 			"close":
-				draw_line(Vector2(4.5, 4.5), Vector2(11.5, 11.5), ink, 1.8, true)
-				draw_line(Vector2(11.5, 4.5), Vector2(4.5, 11.5), ink, 1.8, true)
+				draw_line(Vector2(4.5, 4.5), Vector2(11.5, 11.5), ink, UiStyle.STROKE_HAIRLINE, true)
+				draw_line(Vector2(11.5, 4.5), Vector2(4.5, 11.5), ink, UiStyle.STROKE_HAIRLINE, true)
 			"minimize":
-				draw_line(Vector2(4.5, 8.0), Vector2(11.5, 8.0), ink, 2.0, true)
+				draw_line(Vector2(4.5, 8.0), Vector2(11.5, 8.0), ink, UiStyle.STROKE_HAIRLINE, true)
 			_:
 				_draw_size()
 
@@ -144,10 +144,10 @@ func _dot_style(color: Color, border: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
 	box.border_color = border
-	box.border_width_left = 1
-	box.border_width_top = 1
-	box.border_width_right = 1
-	box.border_width_bottom = 1
+	box.border_width_left = UiStyle.STROKE_HAIRLINE
+	box.border_width_top = UiStyle.STROKE_HAIRLINE
+	box.border_width_right = UiStyle.STROKE_HAIRLINE
+	box.border_width_bottom = UiStyle.STROKE_HAIRLINE
 	box.corner_radius_top_left = 8
 	box.corner_radius_top_right = 8
 	box.corner_radius_bottom_left = 8

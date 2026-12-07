@@ -52,10 +52,10 @@ func _draw_off_screen_box(center: Vector2, direction: Vector2, block: Control) -
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
 	box.border_color = UiStyle.border_color()
-	box.border_width_left = 2
-	box.border_width_top = 2
-	box.border_width_right = 2
-	box.border_width_bottom = 2
+	box.border_width_left = UiStyle.STROKE_HAIRLINE
+	box.border_width_top = UiStyle.STROKE_HAIRLINE
+	box.border_width_right = UiStyle.STROKE_HAIRLINE
+	box.border_width_bottom = UiStyle.STROKE_HAIRLINE
 	box.corner_radius_top_left = 5
 	box.corner_radius_top_right = 5
 	box.corner_radius_bottom_left = 5

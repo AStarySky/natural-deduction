@@ -185,7 +185,7 @@ func refresh_visuals() -> void:
 				_accent_fill,
 				UiStyle.border_color(),
 				int(metrics["badge_radius"]),
-				2,
+				UiStyle.STROKE_HAIRLINE,
 				false
 			)
 		)

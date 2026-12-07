@@ -55,7 +55,7 @@ func _gui_input(event: InputEvent) -> void:
 func _plate_style(bg: Color) -> StyleBoxFlat:
 	if block_variant:
 		return UiStyle.block_control_style(bg)
-	return UiStyle.panel_style(bg, UiStyle.border_color(), 9, 3, true)
+	return UiStyle.panel_style(bg, UiStyle.border_color(), 9, UiStyle.STROKE_BODY, true)
 
 func _draw() -> void:
 	var bg := UiStyle.lavender() if _hover else UiStyle.cream()
@@ -84,7 +84,7 @@ func _draw_copy() -> void:
 func _draw_reset() -> void:
 	var c := size * 0.5
 	var r: float = minf(size.x, size.y) * 0.24
-	draw_arc(c, r, -PI * 0.2, PI * 1.4, 24, UiStyle.border_color(), maxf(2.0, r * 0.32), true)
+	draw_arc(c, r, -PI * 0.2, PI * 1.4, 24, UiStyle.border_color(), UiStyle.STROKE_BODY, true)
 	var tip := c + Vector2(cos(-PI * 0.2), sin(-PI * 0.2)) * r
 	draw_colored_polygon(
 		PackedVector2Array([tip + Vector2(5, -1), tip + Vector2(-1, 5), tip + Vector2(-5, -4)]),
@@ -99,7 +99,7 @@ func _draw_trash() -> void:
 		Vector2(size.x * 0.28, size.y * 0.38),
 		Vector2(size.x * 0.72, size.y * 0.38),
 		UiStyle.border_color(),
-		maxf(1.5, unit * 0.05),
+		UiStyle.STROKE_HAIRLINE,
 		true
 	)
 
@@ -116,20 +116,20 @@ func _draw_sound(muted: bool) -> void:
 	])
 	draw_colored_polygon(body, ink)
 	if muted:
-		draw_line(c + Vector2(7, -5), c + Vector2(14, 2), ink, 2.4, true)
-		draw_line(c + Vector2(14, -5), c + Vector2(7, 2), ink, 2.4, true)
+		draw_line(c + Vector2(7, -5), c + Vector2(14, 2), ink, UiStyle.STROKE_HAIRLINE, true)
+		draw_line(c + Vector2(14, -5), c + Vector2(7, 2), ink, UiStyle.STROKE_HAIRLINE, true)
 	else:
-		draw_arc(c + Vector2(2, 0), 8.0, -0.75, 0.75, 14, ink, 2.2, true)
-		draw_arc(c + Vector2(2, 0), 13.0, -0.7, 0.7, 18, ink, 2.2, true)
+		draw_arc(c + Vector2(2, 0), 8.0, -0.75, 0.75, 14, ink, UiStyle.STROKE_HAIRLINE, true)
+		draw_arc(c + Vector2(2, 0), 13.0, -0.7, 0.7, 18, ink, UiStyle.STROKE_HAIRLINE, true)
 
 func _small_box(fill: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
 	box.border_color = UiStyle.border_color()
-	box.border_width_left = 2
-	box.border_width_top = 2
-	box.border_width_right = 2
-	box.border_width_bottom = 2
+	box.border_width_left = UiStyle.STROKE_HAIRLINE
+	box.border_width_top = UiStyle.STROKE_HAIRLINE
+	box.border_width_right = UiStyle.STROKE_HAIRLINE
+	box.border_width_bottom = UiStyle.STROKE_HAIRLINE
 	box.corner_radius_top_left = 4
 	box.corner_radius_top_right = 4
 	box.corner_radius_bottom_left = 4

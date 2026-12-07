@@ -7,6 +7,7 @@ signal check_requested
 signal solved_changed(solved: bool)
 
 const FormulaRes = preload("res://logic/formula.gd")
+const FormulaFitRes = preload("res://ui/formula_fit.gd")
 const FormulaVisualRes = preload("res://ui/formula_visual.gd")
 const ProofAdapterRes = preload("res://ui/proof_adapter.gd")
 const UiStyle = preload("res://ui/ui_style.gd")
@@ -45,17 +46,22 @@ func setup(p_goal: FormulaRes, p_controller) -> void:
 	row.add_theme_constant_override("separation", 6)
 	add_child(row)
 
-	var goal_tag := UiStyle.make_display_label("GOAL", 11, UiStyle.muted_text())
+	var goal_tag := UiStyle.make_caption("GOAL", UiStyle.muted_text())
 	goal_tag.custom_minimum_size = Vector2(34, 16)
 	row.add_child(goal_tag)
+	var goal_wrap := FormulaFitRes.make_wrapper(32.0)
+	row.add_child(goal_wrap)
 	_goal_visual = FormulaVisualRes.new()
-	_goal_visual.setup(goal_formula, 18, 11)
-	_goal_visual.custom_minimum_size = Vector2(0, 26)
-	_goal_visual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_goal_visual.setup(goal_formula, UiStyle.formula_token_size(UiStyle.FORMULA_CARD), UiStyle.FORMULA_CARD)
+	_goal_visual.custom_minimum_size = Vector2(0, 32)
 	_goal_visual.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_child(_goal_visual)
+	goal_wrap.add_child(_goal_visual)
+	goal_wrap.resized.connect(
+		func() -> void: FormulaFitRes.fit(goal_wrap, _goal_visual)
+	)
+	call_deferred("_fit_goal_visual", goal_wrap, _goal_visual)
 
-	_status_label = UiStyle.make_display_label("WAITING", 12, UiStyle.muted_text())
+	_status_label = UiStyle.make_caption("WAITING", UiStyle.muted_text())
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status_label.custom_minimum_size = Vector2(74, 16)
 	row.add_child(_status_label)
@@ -119,6 +125,9 @@ func _set_status(title: String, color: Color, tip: String) -> void:
 
 func is_solved() -> bool:
 	return _solved
+
+func _fit_goal_visual(wrapper: Control, visual: Control) -> void:
+	FormulaFitRes.fit(wrapper, visual)
 
 func get_status_text() -> String:
 	return _status_label.text if _status_label != null else ""

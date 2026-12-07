@@ -4,6 +4,7 @@ extends RefCounted
 ## recursive, rule-semantic validation.
 
 const FormulaRes = preload("res://logic/formula.gd")
+const FormulaOpsRes = preload("res://logic/formula_ops.gd")
 const ProofNodeRes = preload("res://logic/proof_node.gd")
 const RuleResultRes = preload("res://logic/rule_result.gd")
 const ValidationResultRes = preload("res://logic/validation_result.gd")
@@ -60,7 +61,8 @@ func last_rule_node_id() -> String:
 func apply_rule(
 	rule_id: String,
 	premise_ids: Array[String],
-	extra_formula = null
+	extra_formula = null,
+	extra_data: Dictionary = {}
 ) -> RuleResultRes:
 	if not RulesRes.RULES.has(rule_id):
 		return _rule_failure(
@@ -78,17 +80,27 @@ func apply_rule(
 		)
 
 	var premises: Array = []
+	var premise_nodes: Array = []
 	var context: Array[String] = []
 	for premise_id in premise_ids:
 		var premise_node := get_node(premise_id)
 		if premise_node == null:
 			return _rule_failure("%s: unknown premise id '%s'" % [rule_id, premise_id])
+		premise_nodes.append(premise_node)
 		premises.append(premise_node.formula)
 		context = _context_union(context, premise_node.context)
 
-	var derivation := RulesRes.derive(rule_id, premises, extra_formula)
+	var derivation := RulesRes.derive(rule_id, premises, extra_formula, extra_data)
 	if not derivation.ok:
 		return _rule_failure(derivation.error)
+
+	if rule_id == "forall_intro":
+		var freshness_error := _check_forall_intro_freshness(
+			premise_nodes[0],
+			str(extra_data.get("term", ""))
+		)
+		if not freshness_error.is_empty():
+			return _rule_failure(freshness_error)
 
 	var ordered_ids: Array[String] = []
 	for index in derivation.premise_order:
@@ -100,7 +112,9 @@ func apply_rule(
 		return _rule_failure("%s: internal premise-slot error" % rule_id)
 
 	var extra: Dictionary = {}
-	if RulesRes.takes_extra(rule_id):
+	if RulesRes.takes_named_extra(rule_id):
+		extra = extra_data.duplicate(true)
+	elif RulesRes.takes_extra(rule_id):
 		extra[ProofNodeRes.EXTRA_OTHER] = extra_formula
 
 	_rule_counter += 1
@@ -123,7 +137,8 @@ func apply_rule(
 func apply_scoped(
 	rule_id: String,
 	proof_ids: Array,
-	assumption_ids: Array
+	assumption_ids: Array,
+	extra_data: Dictionary = {}
 ) -> RuleResultRes:
 	var proof_id_list: Array[String] = []
 	for proof_id in proof_ids:
@@ -169,26 +184,27 @@ func apply_scoped(
 		assumption_nodes.append(node)
 		assumption_formulas.append(node.formula)
 
-	# or_elim may legitimately use the same assumption occurrence for both
-	# cases when the disjunction has identical sides (for example A | A):
-	# the single open assumption is discharged once. Other scoped rules still
-	# require distinct assumptions.
-	var duplicate_case_assumption: bool = (
-		rule_id == "or_elim"
-		and assumption_ids.size() == 2
-		and assumption_ids[0] == assumption_ids[1]
-	)
 	var seen_assumptions: Dictionary = {}
 	for assumption_id in assumption_ids:
-		if seen_assumptions.has(assumption_id) and not duplicate_case_assumption:
+		if seen_assumptions.has(assumption_id):
 			return _rule_failure("%s: assumption id '%s' is used twice" % [rule_id, assumption_id])
 		seen_assumptions[assumption_id] = true
 
-	var derivation := ScopedRulesRes.derive(rule_id, proof_formulas, assumption_formulas)
+	var derivation := ScopedRulesRes.derive(
+		rule_id,
+		proof_formulas,
+		assumption_formulas,
+		extra_data
+	)
 	if not derivation.ok:
 		return _rule_failure(derivation.error)
 
-	var context_result := _scoped_context(rule_id, proof_nodes, assumption_nodes)
+	var context_result := _scoped_context(
+		rule_id,
+		proof_nodes,
+		assumption_nodes,
+		extra_data
+	)
 	if not bool(context_result["ok"]):
 		return _rule_failure(str(context_result["error"]))
 
@@ -199,7 +215,7 @@ func apply_scoped(
 		derivation.formula,
 		rule_id,
 		proof_id_list,
-		{},
+		extra_data.duplicate(true),
 		context_result["context"],
 		assumption_id_list
 	)
@@ -209,7 +225,12 @@ func apply_scoped(
 	return _rule_success(node)
 
 ## Compute the free-assumption context after discharging this rule's binders.
-func _scoped_context(rule_id: String, proofs: Array, assumptions: Array) -> Dictionary:
+func _scoped_context(
+	rule_id: String,
+	proofs: Array,
+	assumptions: Array,
+	extra_data: Dictionary = {}
+) -> Dictionary:
 	var first_context: Array[String] = proofs[0].context
 	match rule_id:
 		"impl_intro":
@@ -217,65 +238,122 @@ func _scoped_context(rule_id: String, proofs: Array, assumptions: Array) -> Dict
 				"ok": true,
 				"context": _context_remove(first_context, [assumptions[0].id]),
 			}
-		"or_elim":
-			var disjunction = proofs[0]
-			var case_a = proofs[1]
-			var case_b = proofs[2]
-			var a = assumptions[0]
-			var b = assumptions[1]
-			if _contains_context(disjunction.context, a.id) or _contains_context(disjunction.context, b.id):
-				return _context_failure("or_elim: the disjunction depends on a case assumption")
-			# A | A can be eliminated with one assumption shared by both
-			# branches. That occurrence is discharged once, not twice.
-			if a.id == b.id:
-				return {
-					"ok": true,
-					"context": _context_union(
-						disjunction.context,
-						_context_union(
-							_context_remove(case_a.context, [a.id]),
-							_context_remove(case_b.context, [a.id])
-						)
-					),
-				}
-			if _contains_context(case_a.context, b.id):
-				return _context_failure("or_elim: the left case uses the right case assumption")
-			if _contains_context(case_b.context, a.id):
-				return _context_failure("or_elim: the right case uses the left case assumption")
-			var context := _context_union(
-				disjunction.context,
-				_context_union(
-					_context_remove(case_a.context, [a.id]),
-					_context_remove(case_b.context, [b.id])
+		"exists_elim":
+			var existence = proofs[0]
+			var branch = proofs[1]
+			var witness = assumptions[0]
+			if _contains_context(existence.context, witness.id):
+				return _context_failure(
+					"exists_elim: the existential premise depends on the witness assumption"
 				)
+			var context := _context_union(
+				existence.context,
+				_context_remove(branch.context, [witness.id])
 			)
+			var freshness_error := _check_exists_elim_freshness(
+				existence,
+				branch,
+				witness,
+				str(extra_data.get("term", ""))
+			)
+			if not freshness_error.is_empty():
+				return _context_failure(freshness_error)
 			return {"ok": true, "context": context}
-		"iff_intro":
-			var forward = proofs[0]
-			var backward = proofs[1]
-			var a = assumptions[0]
-			var b = assumptions[1]
-			if _contains_context(forward.context, b.id):
-				return _context_failure("iff_intro: the forward branch uses the backward assumption")
-			if _contains_context(backward.context, a.id):
-				return _context_failure("iff_intro: the backward branch uses the forward assumption")
-			return {
-				"ok": true,
-				"context": _context_union(
-					_context_remove(forward.context, [a.id]),
-					_context_remove(backward.context, [b.id])
-				),
-			}
-		"not_intro", "not_elim":
-			var a = assumptions[0].id
-			return {
-				"ok": true,
-				"context": _context_union(
-					_context_remove(proofs[0].context, [a]),
-					_context_remove(proofs[1].context, [a])
-				),
-			}
 	return _context_failure("%s: no scoped context implementation" % rule_id)
+
+## Collect premise leaves used by [param root]'s proof subtree. Assume nodes
+## are handled through context, not here: only undischarged assumptions count.
+func _collect_used_premise_nodes(root, visited: Dictionary = {}) -> Array:
+	var result: Array = []
+	if root == null:
+		return result
+	if visited.has(root.id):
+		return result
+	visited[root.id] = true
+	if root.rule_id == "premise":
+		result.append(root)
+		return result
+	for premise_id in root.premise_ids:
+		var premise_node = get_node(str(premise_id))
+		if premise_node != null:
+			result.append_array(_collect_used_premise_nodes(premise_node, visited))
+	return result
+
+## Formulas of the undischarged assumptions named by [param context_ids],
+## optionally excluding ids in [param excluded_ids].
+func _context_assumption_formulas(
+	context_ids: Array,
+	excluded_ids: Array = []
+) -> Array:
+	var excluded: Dictionary = {}
+	for item in excluded_ids:
+		excluded[str(item)] = true
+	var result: Array = []
+	for item in context_ids:
+		var node_id := str(item)
+		if excluded.has(node_id):
+			continue
+		var node = get_node(node_id)
+		if node != null:
+			result.append(node.formula)
+	return result
+
+## Universal-intro side condition: the eigenconstant must not occur free in a
+## premise used by the proof or in any undischarged assumption.
+func _check_forall_intro_freshness(premise_node, term: String) -> String:
+	if premise_node == null:
+		return "forall_intro: missing premise proof"
+	for premise in _collect_used_premise_nodes(premise_node):
+		if FormulaOpsRes.has_free_term(premise.formula, term):
+			return (
+				"forall_intro: eigenconstant '%s' occurs free in used premise '%s'"
+				% [term, premise.formula.to_string()]
+			)
+	for formula in _context_assumption_formulas(premise_node.context):
+		if FormulaOpsRes.has_free_term(formula, term):
+			return (
+				"forall_intro: eigenconstant '%s' occurs free in undischarged assumption '%s'"
+				% [term, formula.to_string()]
+			)
+	return ""
+
+## Existential-elim side condition: the witness constant must not occur free in
+## the conclusion, the existential formula, a premise used by the branch, or an
+## undischarged assumption other than the witness assumption itself.
+func _check_exists_elim_freshness(
+	existence_node,
+	branch_node,
+	witness_node,
+	term: String
+) -> String:
+	if term.is_empty() or not FormulaOpsRes.is_term_name(term):
+		return "exists_elim: missing or invalid witness term"
+	if FormulaOpsRes.has_free_term(existence_node.formula, term):
+		return (
+			"exists_elim: witness '%s' occurs free in '%s'"
+			% [term, existence_node.formula.to_string()]
+		)
+	if FormulaOpsRes.has_free_term(branch_node.formula, term):
+		return (
+			"exists_elim: witness '%s' occurs free in the conclusion '%s'"
+			% [term, branch_node.formula.to_string()]
+		)
+	for premise in _collect_used_premise_nodes(branch_node):
+		if FormulaOpsRes.has_free_term(premise.formula, term):
+			return (
+				"exists_elim: witness '%s' occurs free in used premise '%s'"
+				% [term, premise.formula.to_string()]
+			)
+	for formula in _context_assumption_formulas(
+		branch_node.context,
+		[witness_node.id]
+	):
+		if FormulaOpsRes.has_free_term(formula, term):
+			return (
+				"exists_elim: witness '%s' occurs free in undischarged assumption '%s'"
+				% [term, formula.to_string()]
+			)
+	return ""
 
 func _context_failure(message: String) -> Dictionary:
 	return {"ok": false, "error": message, "context": []}
@@ -376,8 +454,18 @@ func _validate_node(
 		_validate_scoped_node(node, premise_nodes, errors)
 		return
 
-	var extra_formula = node.extra.get(ProofNodeRes.EXTRA_OTHER, null)
-	var derivation := RulesRes.derive(node.rule_id, premise_formulas, extra_formula)
+	var extra_formula = null
+	var extra_data: Dictionary = {}
+	if RulesRes.takes_named_extra(node.rule_id):
+		extra_data = node.extra.duplicate(true)
+	else:
+		extra_formula = node.extra.get(ProofNodeRes.EXTRA_OTHER, null)
+	var derivation := RulesRes.derive(
+		node.rule_id,
+		premise_formulas,
+		extra_formula,
+		extra_data
+	)
 	if not derivation.ok:
 		errors.append("[%s] %s: %s" % [node.id, node.rule_id, derivation.error])
 		return
@@ -387,6 +475,14 @@ func _validate_node(
 			% [node.id, node.rule_id, derivation.formula.to_string(), node.formula.to_string()]
 		)
 		return
+	if node.rule_id == "forall_intro":
+		var freshness_error := _check_forall_intro_freshness(
+			premise_nodes[0],
+			str(extra_data.get("term", ""))
+		)
+		if not freshness_error.is_empty():
+			errors.append("[%s] %s: %s" % [node.id, node.rule_id, freshness_error])
+			return
 
 	var expected_context: Array[String] = []
 	for premise_node in premise_nodes:
@@ -434,7 +530,12 @@ func _validate_scoped_node(
 	for assumption_node in assumption_nodes:
 		assumption_formulas.append(assumption_node.formula)
 
-	var derivation := ScopedRulesRes.derive(node.rule_id, proof_formulas, assumption_formulas)
+	var derivation := ScopedRulesRes.derive(
+		node.rule_id,
+		proof_formulas,
+		assumption_formulas,
+		node.extra
+	)
 	if not derivation.ok:
 		errors.append("[%s] %s: %s" % [node.id, node.rule_id, derivation.error])
 		return
@@ -444,7 +545,12 @@ func _validate_scoped_node(
 			% [node.id, node.rule_id, derivation.formula.to_string(), node.formula.to_string()]
 		)
 
-	var context_result := _scoped_context(node.rule_id, proof_nodes, assumption_nodes)
+	var context_result := _scoped_context(
+		node.rule_id,
+		proof_nodes,
+		assumption_nodes,
+		node.extra
+	)
 	if not bool(context_result["ok"]):
 		errors.append("[%s] %s: %s" % [node.id, node.rule_id, context_result["error"]])
 		return

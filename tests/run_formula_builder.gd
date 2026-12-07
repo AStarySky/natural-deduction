@@ -80,6 +80,38 @@ func _run() -> void:
 
 	builder.queue_free()
 	await process_frame
+
+	var quant_builder = BuilderRes.new()
+	quant_builder.setup(["A", "B"])
+	root.add_child(quant_builder)
+	await process_frame
+	_type_text(quant_builder, "forall x. P(x)")
+	_check(quant_builder._preview_state == 1, "typed quantified formula parses live")
+	var quantified: Array = []
+	quant_builder.submitted.connect(func(formula) -> void: quantified.append(formula))
+	_press(quant_builder, KEY_ENTER)
+	_check(
+		quantified.size() == 1 and quantified[0].to_string() == "forall x. P(x)",
+		"quantified formula submits"
+	)
+	quant_builder.queue_free()
+	await process_frame
+
+	var term_builder = BuilderRes.new()
+	var no_atoms: Array[String] = []
+	term_builder.setup(no_atoms, "term", {"terms": ["a"], "variables": ["x"]})
+	root.add_child(term_builder)
+	await process_frame
+	_check(term_builder._done_button.disabled, "empty term builder cannot submit")
+	term_builder._input_text = "a1"
+	term_builder._refresh_preview()
+	_check(term_builder._preview_state == 1, "term builder accepts identifiers")
+	var terms: Array[String] = []
+	term_builder.term_submitted.connect(func(text: String) -> void: terms.append(text))
+	_press(term_builder, KEY_ENTER)
+	_check(terms == ["a1"], "term builder submits the identifier")
+	term_builder.queue_free()
+	await process_frame
 	print("FORMULA BUILDER RESULT: %d checks, %d failed" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 

@@ -16,16 +16,16 @@ static func normalize(mode: String) -> String:
 static func formula_block(mode: String) -> Dictionary:
 	if normalize(mode) == COMFORT:
 		return {
-			"min_size": Vector2(64, 104),
+			"min_size": Vector2(68, 112),
 			"margin_side": 12.0,
 			"margin_top": 10.0,
 			"separation": 3,
 			"badge_size": 12.0,
 			"badge_radius": 6,
 			"tab_size": Vector2(46, 5),
-			"token_size": 34,
-			"font_size": 17,
-			"visual_min_height": 44.0,
+			"token_size": UiStyle.formula_token_size(UiStyle.FORMULA_COMFORT),
+			"font_size": UiStyle.FORMULA_COMFORT,
+			"visual_min_height": 48.0,
 			"corner_inset": 7.0,
 			"show_header": true,
 		}
@@ -37,39 +37,9 @@ static func formula_block(mode: String) -> Dictionary:
 		"badge_size": 8.0,
 		"badge_radius": 4,
 		"tab_size": Vector2(38, 4),
-		"token_size": 28,
-		"font_size": 14,
-		"visual_min_height": 34.0,
-		"corner_inset": 2.0,
-		"show_header": false,
-	}
-
-static func assumption_block(mode: String) -> Dictionary:
-	if normalize(mode) == COMFORT:
-		return {
-			"min_size": Vector2(104, 92),
-			"margin_side": 9.0,
-			"margin_top": 7.0,
-			"separation": 3,
-			"badge_size": 10.0,
-			"badge_radius": 5,
-			"token_size": 24,
-			"font_size": 13,
-			"visual_min_height": 38.0,
-			"corner_inset": 7.0,
-			"show_header": true,
-		}
-	return {
-		"min_size": Vector2(96, 68),
-		"margin_side": 8.0,
-		"margin_top": 6.0,
-		"margin_right": 36.0,
-		"separation": 2,
-		"badge_size": 8.0,
-		"badge_radius": 4,
-		"token_size": 22,
-		"font_size": 12,
-		"visual_min_height": 34.0,
+		"token_size": UiStyle.formula_token_size(UiStyle.FORMULA_CARD),
+		"font_size": UiStyle.FORMULA_CARD,
+		"visual_min_height": 38.0,
 		"corner_inset": 2.0,
 		"show_header": false,
 	}
@@ -77,41 +47,35 @@ static func assumption_block(mode: String) -> Dictionary:
 static func palette_formula(mode: String) -> Dictionary:
 	if normalize(mode) == COMFORT:
 		return {
-			"min_size": Vector2(80, 84),
+			"min_size": Vector2(88, 100),
 			"margin_side": 9.0,
 			"margin_top": 8.0,
 			"separation": 2,
 			"badge_size": 10.0,
 			"badge_radius": 5,
-			"token_size": 28,
-			"font_size": 14,
-			"visual_min_height": 44.0,
+			"token_size": UiStyle.formula_token_size(UiStyle.FORMULA_COMFORT),
+			"font_size": UiStyle.FORMULA_COMFORT,
+			"visual_min_height": 48.0,
 			"corner_inset": 6.0,
 			"show_header": true,
 		}
 	return {
-		"min_size": Vector2(66, 64),
-		"margin_side": 16.0,
+		"min_size": Vector2(70, 68),
+		"margin_side": 14.0,
 		"margin_top": 6.0,
 		"separation": 2,
 		"badge_size": 8.0,
 		"badge_radius": 4,
-		"token_size": 28,
-		"font_size": 14,
-		"visual_min_height": 36.0,
+		"token_size": UiStyle.formula_token_size(UiStyle.FORMULA_CARD),
+		"font_size": UiStyle.FORMULA_CARD,
+		"visual_min_height": 40.0,
 		"corner_inset": 5.0,
 		"show_header": false,
 	}
 
 static func palette_assumption(mode: String) -> Dictionary:
 	var metrics := palette_formula(mode)
-	if normalize(mode) == COMPACT:
-		metrics["min_size"] = Vector2(66, 68)
-		metrics["tag_font_size"] = 8
-		metrics["header_separation"] = 2
-	else:
-		metrics["tag_font_size"] = 9
-		metrics["header_separation"] = 3
+	metrics["header_separation"] = 2 if normalize(mode) == COMPACT else 3
 	return metrics
 
 ## Only formula-leaf cards use this; rule cards keep UiStyle.card_style.

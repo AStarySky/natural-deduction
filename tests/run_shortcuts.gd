@@ -106,6 +106,31 @@ func _run() -> void:
 		"chapter 6 last card is numbered 9"
 	)
 
+	main.open_level_by_id("ch8-1")
+	await process_frame
+	await process_frame
+	_check(main._rules_row.get_child_count() == 13, "chapter 8 shelf has 13 cards")
+	for index in range(4):
+		_check(
+			int(main._rules_row.get_child(index).shortcut_number) == index + 1,
+			"chapter 8 quantifier card %d is numbered %d" % [index, index + 1]
+		)
+	for index in range(9, 13):
+		_check(
+			int(main._rules_row.get_child(index).shortcut_number) == 0,
+			"chapter 8 card %d has no numeric shortcut" % (index + 1)
+		)
+	var before_q: int = main.canvas.get_root_blocks().size()
+	_press(main, KEY_1)
+	await process_frame
+	var q_roots: Array = main.canvas.get_root_blocks()
+	_check(q_roots.size() == before_q + 1, "number 1 spawns a chapter 8 card")
+	if q_roots.size() > 0:
+		_check(
+			str(q_roots[q_roots.size() - 1].get_rule_id()) == "forall_elim",
+			"chapter 8 number 1 spawns forall_elim"
+		)
+
 	before = main.canvas.get_root_blocks().size()
 	_press(main, KEY_1, true)
 	await process_frame

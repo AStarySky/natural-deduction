@@ -16,7 +16,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var progress := ProgressStoreRes.new("")
-	_check(LevelBankRes.CHAPTERS.size() == 7, "seven chapters available")
+	_check(LevelBankRes.CHAPTERS.size() == 8, "eight chapters available")
 	_check(progress.is_chapter_unlocked("ch1"), "chapter 1 starts unlocked")
 	_check(not progress.is_chapter_unlocked("ch2"), "chapter 2 starts locked")
 	_check(progress.is_level_unlocked("ch1-1"), "first level starts unlocked")
@@ -57,7 +57,7 @@ func _run() -> void:
 	# Old-save compatibility: completing the old ch6 core set unlocks ch7.
 	var legacy := ProgressStoreRes.new("")
 	for chapter in LevelBankRes.CHAPTERS:
-		if str(chapter.get("id", "")) == "ch7":
+		if str(chapter.get("id", "")) not in ["ch1", "ch2", "ch3", "ch4", "ch5", "ch6"]:
 			continue
 		for level in chapter.get("levels", []):
 			if not bool(level.get("optional", false)):
@@ -75,6 +75,17 @@ func _run() -> void:
 			legacy.mark_completed(str(level.get("id", "")))
 	legacy.mark_completed("ch7-6")
 	_check(legacy.is_level_unlocked("ch7-star"), "ch7 challenge unlocks after its core")
+	_check(legacy.is_chapter_unlocked("ch8"), "ch8 unlocks after ch7 core")
+	_check(legacy.is_level_unlocked("ch8-1"), "ch8-1 is playable after ch7 core")
+	_check(not legacy.is_level_unlocked("ch8-2"), "ch8 stays sequential")
+	_check(not legacy.is_level_unlocked("ch8-star"), "ch8 challenge waits for its core")
+	_check(
+		legacy.next_playable_level().get("id", "") == "ch8-1",
+		"PLAY advances to ch8-1"
+	)
+	for level in LevelBankRes.chapter_levels("ch8", false):
+		legacy.mark_completed(str(level.get("id", "")))
+	_check(legacy.is_level_unlocked("ch8-star"), "ch8 challenge unlocks after its core")
 
 	var file_path := "user://test_progress_%d.cfg" % Time.get_ticks_msec()
 	var file_progress := ProgressStoreRes.new(file_path)
