@@ -362,10 +362,10 @@ const CHAPTERS := [
 			},
 			{
 				"id": "ch4-star",
-				"title": "Substitution",
-				"subtitle": "CHALLENGE",
-				"premises": ["P <-> Q"],
-				"goal": "(P & R) <-> (Q & R)",
+				"title": "Parallel Swap",
+				"subtitle": "BICONDITIONAL + CONJUNCTION",
+				"premises": ["P <-> Q", "R <-> S"],
+				"goal": "(P & R) <-> (Q & S)",
 				"teaches": "iff_intro_impl",
 				"optional": true,
 			},
@@ -380,7 +380,7 @@ const CHAPTERS := [
 			},
 			{
 				"id": "ch4-star3",
-				"title": "Nested Biconditional",
+				"title": "Two-Layer Iff",
 				"subtitle": "BICONDITIONAL + DISJUNCTION",
 				"premises": ["((P | Q) <-> Q) <-> P"],
 				"goal": "P <-> Q",

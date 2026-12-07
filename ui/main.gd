@@ -466,7 +466,13 @@ func edit_scope_marker(marker) -> void:
 		return
 	if not marker.has_method("get_window_record"):
 		return
-	_begin_assumption_edit(marker.get_window_record())
+	var record = _live_marker_record(marker)
+	# A copied marker has no live record until its detached conclusion is
+	# materialized. Do that first so the edit also reaches the assumption
+	# blocks inside the copied proof.
+	if record == null:
+		record = _materialize_marker_scope(marker)
+	_begin_assumption_edit(record)
 
 func _begin_assumption_edit(record) -> void:
 	if record == null:
@@ -547,10 +553,10 @@ func _apply_assumption_edit(record: Dictionary, new_formula) -> void:
 	_update_undo_button()
 	_apply_assumption_formula(record, new_formula)
 
-func _apply_assumption_formula(record: Dictionary, new_formula) -> void:
-	if record == null or new_formula == null:
+## Update one scope record's assumption formula and every UI surface it owns.
+func _sync_record_assumption_formula(record, new_formula) -> void:
+	if not (record is Dictionary) or new_formula == null:
 		return
-	var group := int(record.get("group", -1))
 	record["formula"] = new_formula
 	var window = record.get("window")
 	if window != null and is_instance_valid(window) and window.has_method("set_assumption_formula"):
@@ -558,6 +564,12 @@ func _apply_assumption_formula(record: Dictionary, new_formula) -> void:
 	var premise_item = record.get("premise_item")
 	if premise_item != null and is_instance_valid(premise_item) and premise_item.has_method("set_assumption_formula"):
 		premise_item.set_assumption_formula(new_formula)
+
+func _apply_assumption_formula(record: Dictionary, new_formula) -> void:
+	if record == null or new_formula == null:
+		return
+	var group := int(record.get("group", -1))
+	_sync_record_assumption_formula(record, new_formula)
 	for node in get_tree().get_nodes_in_group("nd_formula_card"):
 		if node == null or not is_instance_valid(node):
 			continue
@@ -565,18 +577,23 @@ func _apply_assumption_formula(record: Dictionary, new_formula) -> void:
 			if int(node.get_assumption_group()) == group and node.has_method("set_formula_value"):
 				node.set_formula_value(new_formula)
 		elif node.has_method("is_scope_block") and node.is_scope_block():
-			if int(node.get_assumption_group()) == group and node.has_method("set_assumption_formula"):
+			if int(node.get_assumption_group()) != group:
+				continue
+			if node.has_method("set_assumption_formula"):
 				node.set_assumption_formula(new_formula)
+			# Copied markers can own a closed (hidden) scope record. Keep that
+			# record and its window title in sync so reopening it is coherent.
+			if node.has_method("get_window_record"):
+				var marker_record = node.get_window_record()
+				if (
+					marker_record is Dictionary
+					and int(marker_record.get("group", -1)) == group
+				):
+					_sync_record_assumption_formula(marker_record, new_formula)
 	for other_record in _scope_open:
 		if int(other_record.get("group", -1)) != group:
 			continue
-		other_record["formula"] = new_formula
-		var other_window = other_record.get("window")
-		if other_window != null and is_instance_valid(other_window) and other_window.has_method("set_assumption_formula"):
-			other_window.set_assumption_formula(new_formula)
-		var other_item = other_record.get("premise_item")
-		if other_item != null and is_instance_valid(other_item) and other_item.has_method("set_assumption_formula"):
-			other_item.set_assumption_formula(new_formula)
+		_sync_record_assumption_formula(other_record, new_formula)
 	_refresh_all_canvases()
 	refresh_machine()
 	_queue_palette_clearance()
@@ -1384,21 +1401,16 @@ func create_assumption_block(formula: FormulaRes, group: int = 0) -> Control:
 func _create_assumption_on_canvas(formula: FormulaRes) -> void:
 	open_scope_for_formula(formula)
 
-## Open a floating assumption window with its own infinite canvas.
-func open_scope_for_formula(formula: FormulaRes) -> void:
-	if formula == null or _scope_layer == null or canvas == null:
-		return
-	if _scope_open.size() >= MAX_OPEN_SCOPES:
-		play_sfx("soft_reject")
-		show_toast("Too many open assumption windows, no way.")
-		return
-	var parent_record = _active_scope_record()
-	var group := _next_assumption_group
-	_next_assumption_group += 1
-	var parent_tint = null
-	if not _scope_open.is_empty():
-		parent_tint = _scope_open[-1].get("color")
-	var tint := _pick_scope_color(parent_tint)
+## Build a ScopeWindow and its bookkeeping record without opening it. The
+## caller decides when to append the record to _scope_open and activate it.
+func _build_scope_record(
+	formula: FormulaRes,
+	group: int,
+	tint: Color,
+	parent_record,
+	parent_canvas,
+	parent_view
+) -> Dictionary:
 	var window = ScopeWindowRes.new()
 	window.setup_window(self, formula, group, tint)
 	var parent_desktop = null
@@ -1412,8 +1424,8 @@ func open_scope_for_formula(formula: FormulaRes) -> void:
 		"formula": formula,
 		"group": group,
 		"color": tint,
-		"parent_canvas": canvas,
-		"parent_view": _canvas_view,
+		"parent_canvas": parent_canvas,
+		"parent_view": parent_view,
 		"parent_record": parent_record,
 		"nested": nested,
 		"base_anchor": null,
@@ -1424,7 +1436,6 @@ func open_scope_for_formula(formula: FormulaRes) -> void:
 		"premise_item": null,
 	}
 	window.scope_record = record
-	record["premise_item"] = _add_scope_assumption_item(record)
 	if nested:
 		var bounds: Vector2 = parent_desktop.size
 		if bounds.x <= 0.0 or bounds.y <= 0.0:
@@ -1451,8 +1462,29 @@ func open_scope_for_formula(formula: FormulaRes) -> void:
 			_scope_layer.global_position + center - window.size * base_zoom * 0.5
 		)
 		_scope_layer.move_child(window, _scope_layer.get_child_count() - 1)
+	return record
+
+## Open a floating assumption window with its own infinite canvas.
+func open_scope_for_formula(formula: FormulaRes) -> void:
+	if formula == null or _scope_layer == null or canvas == null:
+		return
+	if _scope_open.size() >= MAX_OPEN_SCOPES:
+		play_sfx("soft_reject")
+		show_toast("Too many open assumption windows, no way.")
+		return
+	var parent_record = _active_scope_record()
+	var group := _next_assumption_group
+	_next_assumption_group += 1
+	var parent_tint = null
+	if not _scope_open.is_empty():
+		parent_tint = _scope_open[-1].get("color")
+	var tint := _pick_scope_color(parent_tint)
+	var record := _build_scope_record(
+		formula, group, tint, parent_record, canvas, _canvas_view
+	)
+	record["premise_item"] = _add_scope_assumption_item(record)
 	_scope_open.append(record)
-	if not nested:
+	if not bool(record.get("nested", false)):
 		_store_scope_base_anchor(record)
 	play_sfx("scope_open", {"pitch": 1.0 + _scope_open.size() * 0.04})
 	_activate_scope(record)
@@ -1734,8 +1766,14 @@ func close_scope_window(
 	if marker != null and is_instance_valid(marker):
 		if goal_bar != null and goal_bar.linked_block == marker:
 			goal_bar.clear_link()
-		if marker.get_parent() != null:
-			marker.get_parent().remove_child(marker)
+		var marker_parent = marker.get_parent()
+		if marker_parent != null:
+			# A marker can sit inside a rule socket; clear the socket before
+			# freeing it so the rule does not keep a dangling input reference.
+			if marker_parent.has_method("detach_block"):
+				marker_parent.detach_block(false)
+			else:
+				marker_parent.remove_child(marker)
 		marker.queue_free()
 	record["marker"] = null
 	window.queue_free()
@@ -1748,22 +1786,98 @@ func close_scope_window(
 		_update_scope_hud()
 	_queue_palette_clearance()
 
+## The record a marker currently points at, or null when the marker is a copy
+## whose record has not been materialized yet (or whose window is gone).
+func _live_marker_record(marker):
+	if marker == null or not is_instance_valid(marker):
+		return null
+	var record = (
+		marker.get_window_record()
+		if marker.has_method("get_window_record")
+		else null
+	)
+	if not (record is Dictionary):
+		return null
+	var window = record.get("window")
+	if window == null or not is_instance_valid(window):
+		return null
+	return record
+
+## A copied marker owns a detached copy of its conclusion subtree instead of
+## the source window record. Materialize an independent scope window the first
+## time OPEN is pressed, seeded with that subtree.
+func _materialize_marker_scope(marker):
+	if marker == null or not is_instance_valid(marker):
+		return null
+	if not marker.has_method("get_scope_proof_block"):
+		return null
+	var conclusion = marker.get_scope_proof_block()
+	if conclusion == null or not is_instance_valid(conclusion):
+		return null
+	# A marker attached to a live scope still references the conclusion living
+	# on that scope's inner canvas; never steal it.
+	if conclusion.get_parent() != null:
+		return null
+	var formula = null
+	if marker.has_method("get_scope_assumption_formula"):
+		formula = marker.get_scope_assumption_formula()
+	if formula == null:
+		formula = marker.get_result_formula()
+	if formula == null or _scope_layer == null:
+		return null
+	var view = _drop_view_at(marker)
+	var parent_canvas = view.world if view != null else canvas
+	var parent_view = view if view != null else _canvas_view
+	if parent_canvas == null:
+		return null
+	var parent_record = _scope_record_for_canvas(parent_canvas)
+	var tint: Color = (
+		marker.get_scope_color()
+		if marker.has_method("get_scope_color")
+		else UiStyle.lavender()
+	)
+	var group := (
+		int(marker.get_assumption_group())
+		if marker.has_method("get_assumption_group")
+		else 0
+	)
+	var record := _build_scope_record(
+		formula, group, tint, parent_record, parent_canvas, parent_view
+	)
+	var inner_canvas = record.get("inner_canvas")
+	inner_canvas.add_child(conclusion)
+	conclusion.reset_size()
+	conclusion.position = Vector2(240.0, 150.0)
+	conclusion.mouse_filter = Control.MOUSE_FILTER_STOP
+	conclusion.set_bottom_pinned(true)
+	record["marker"] = marker
+	marker.window_record = record
+	return record
+
 ## Re-open an existing assumption scope from its marker.
 func open_scope_marker(marker) -> void:
 	if marker == null or not is_instance_valid(marker):
 		return
-	var record = marker.window_record
+	var record = _live_marker_record(marker)
 	if record == null:
-		return
-	if not _scope_open.has(record) and _scope_open.size() >= MAX_OPEN_SCOPES:
+		if _scope_open.size() >= MAX_OPEN_SCOPES:
+			play_sfx("soft_reject")
+			show_toast("Too many open assumption windows, no way.")
+			return
+		record = _materialize_marker_scope(marker)
+		if record == null:
+			return
+	elif not _scope_open.has(record) and _scope_open.size() >= MAX_OPEN_SCOPES:
 		play_sfx("soft_reject")
 		show_toast("Too many open assumption windows, no way.")
 		return
 	_clear_undo_history()
 	if not _scope_open.has(record):
-		record["parent_canvas"] = canvas
-		record["parent_view"] = _canvas_view
+		var marker_view = _drop_view_at(marker)
+		record["parent_canvas"] = marker_view.world if marker_view != null else canvas
+		record["parent_view"] = marker_view if marker_view != null else _canvas_view
 		_scope_open.append(record)
+	record["marker"] = marker
 	if record.get("premise_item") == null or not is_instance_valid(record["premise_item"]):
 		record["premise_item"] = _add_scope_assumption_item(record)
 	play_sfx("scope_marker_open", {"pitch": 1.0 + _scope_open.size() * 0.03})

@@ -45,6 +45,8 @@ func _run() -> void:
 	)
 
 	var seen_ids: Dictionary = {}
+	var seen_titles: Dictionary = {}
+	var seen_problems: Dictionary = {}
 	for chapter in LevelBankRes.CHAPTERS:
 		var chapter_id := str(chapter.get("id", ""))
 		var core_count := 0
@@ -68,6 +70,15 @@ func _run() -> void:
 		_check(not level_id.is_empty(), "level has a stable id")
 		_check(not seen_ids.has(level_id), "level id is unique: %s" % level_id)
 		seen_ids[level_id] = true
+		var level_title := str(level.get("title", "")).strip_edges()
+		_check(not seen_titles.has(level_title), "level title is unique: %s" % level_title)
+		seen_titles[level_title] = level_id
+		var problem_key := _problem_key(level)
+		_check(
+			not seen_problems.has(problem_key),
+			"level problem is unique: %s" % level_id
+		)
+		seen_problems[problem_key] = level_id
 		_check(not str(level.get("teaches", "")).is_empty(), "%s has a teaching tag" % level_id)
 		_check(level.has("premises"), "%s has premises" % level_id)
 		_check(not str(level.get("goal", "")).is_empty(), "%s has a goal" % level_id)
@@ -117,6 +128,14 @@ func _validate_level(level: Dictionary) -> void:
 			not FORBIDDEN_RULES.has(rule_id),
 			"%s avoids CLI-only rule '%s'" % [level_id, rule_id]
 		)
+
+## Canonical key for a puzzle: its premise multiset plus its goal.
+func _problem_key(level: Dictionary) -> String:
+	var premises: Array = []
+	for premise in level.get("premises", []):
+		premises.append(str(premise).strip_edges())
+	premises.sort()
+	return "%s=>%s" % [premises, str(level.get("goal", "")).strip_edges()]
 
 func _error_suffix(validation) -> String:
 	if validation == null or validation.errors.is_empty():

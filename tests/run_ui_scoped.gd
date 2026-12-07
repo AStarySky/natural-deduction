@@ -599,6 +599,147 @@ func _run() -> void:
 	main.close_scope_window(recursion_record["window"])
 	await process_frame
 
+	# Copying a proof block that contains a minimized Assume marker yields a
+	# marker that can open its own assumption window. The copied marker owns a
+	# detached conclusion subtree, so OPEN must materialize a fresh scope
+	# instead of doing nothing or reusing the source window.
+	main.open_scope_for_formula(_f("H"))
+	await process_frame
+	var copy_scope = main._scope_open[-1]
+	var copy_scope_token = main.create_assumption_block(
+		_f("H"), int(copy_scope["group"])
+	)
+	copy_scope["inner_canvas"].add_child(copy_scope_token)
+	copy_scope_token.reset_size()
+	copy_scope_token.position = Vector2(260, 170)
+	main.finish_scope_window(copy_scope["window"])
+	await process_frame
+	var source_marker = copy_scope["marker"]
+	_check(
+		source_marker != null
+		and source_marker.get_result_formula() != null
+		and source_marker.get_result_formula().to_string() == "H -> H",
+		"copy-marker setup derives H -> H"
+	)
+	var copy_holder = main.create_rule_block("and_intro")
+	copy_holder.reset_size()
+	copy_holder.sockets[0].attach_block(source_marker, false)
+	copy_holder.sockets[1].attach_block(_chip(main, "H -> H"), false)
+	copy_holder.refresh()
+	main.canvas.add_child(copy_holder)
+	copy_holder.reset_size()
+	main.duplicate_to_canvas(copy_holder)
+	await process_frame
+	var copied_holder = main.canvas.get_root_blocks()[-1]
+	_check(
+		copied_holder != null and copied_holder != copy_holder,
+		"copied proof block lands on the canvas"
+	)
+	var copied_marker = null
+	if copied_holder != null and copied_holder.sockets.size() > 0:
+		copied_marker = copied_holder.sockets[0].get_attached_block()
+	_check(
+		copied_marker != null and copied_marker.is_scope_block(),
+		"copied proof block carries a duplicated Assume marker"
+	)
+	if copied_marker != null:
+		copied_marker._open_button.pressed.emit()
+	await process_frame
+	var copied_scope = (
+		copied_marker.get_window_record() if copied_marker != null else null
+	)
+	_check(
+		copied_scope != null and main._scope_open.has(copied_scope),
+		"copied Assume marker opens a window"
+	)
+	_check(
+		copied_scope != null
+		and copied_scope.get("window") != copy_scope.get("window"),
+		"copied Assume marker does not reuse the source window"
+	)
+	_check(
+		copied_scope != null
+		and copied_scope.get("inner_canvas") != copy_scope.get("inner_canvas"),
+		"copied Assume marker gets its own inner canvas"
+	)
+	_check(
+		copied_marker != null
+		and copied_marker.get_result_formula() != null
+		and copied_marker.get_result_formula().to_string() == "H -> H",
+		"copied Assume marker keeps its proof value after opening"
+	)
+	if copied_scope != null:
+		var copied_roots = copied_scope.get("inner_canvas").get_root_blocks()
+		_check(
+			copied_roots.size() == 1
+			and copied_roots[0] == copied_marker.get_scope_proof_block(),
+			"copied conclusion seeds the new scope canvas"
+		)
+		main.finish_scope_window(copied_scope["window"])
+		await process_frame
+		_check(
+			not main._scope_open.has(copied_scope)
+			and copied_marker.get_result_formula() != null
+			and copied_marker.get_result_formula().to_string() == "H -> H",
+			"finishing the copied scope keeps a usable marker"
+		)
+	# EDIT on a never-opened copy must materialize its record first, so the
+	# detached conclusion joins the tree and receives the new hypothesis too.
+	var copy_edit_marker = main.duplicate_block(source_marker)
+	main.canvas.add_child(copy_edit_marker)
+	copy_edit_marker.reset_size()
+	copy_edit_marker._edit_button.pressed.emit()
+	await process_frame
+	_check(
+		copy_edit_marker.get_window_record() != null,
+		"editing a copied Assume marker materializes its record"
+	)
+	if main._formula_builder != null:
+		main._formula_builder._input_text = "I"
+		main._formula_builder._refresh_preview()
+		main._formula_builder._on_done()
+		await process_frame
+	_check(
+		copy_edit_marker.get_result_formula() != null
+		and copy_edit_marker.get_result_formula().to_string() == "I -> I",
+		"editing a copied marker updates its detached conclusion"
+	)
+	_check(
+		copied_scope != null
+		and copied_scope.get("formula") != null
+		and copied_scope.get("formula").to_string() == "I",
+		"edit reaches a copied marker's closed scope record"
+	)
+	main._on_undo()
+	await process_frame
+	_check(
+		copy_edit_marker.get_result_formula() != null
+		and copy_edit_marker.get_result_formula().to_string() == "H -> H",
+		"undo restores a copied marker's proof"
+	)
+	_check(
+		copied_scope != null
+		and copied_scope.get("formula") != null
+		and copied_scope.get("formula").to_string() == "H",
+		"undo restores a copied marker's closed scope record"
+	)
+	_check(
+		source_marker.get_result_formula() != null
+		and source_marker.get_result_formula().to_string() == "H -> H",
+		"undo restores the source Assume marker"
+	)
+	_check(main._undo_button.disabled, "edit undo consumes the history")
+	copy_edit_marker.queue_free()
+	# Detach the source marker before closing its scope, so the scope can free
+	# it without leaving a socket pointing at a deleted block.
+	copy_holder.sockets[0].detach_block(false)
+	main.close_scope_window(copy_scope["window"])
+	await process_frame
+	copy_holder.queue_free()
+	if copied_holder != null and is_instance_valid(copied_holder):
+		copied_holder.queue_free()
+	await process_frame
+
 	# The OR "other" slot is a formula value, not a draggable premise.
 	var other_rule = main.create_rule_block("or_intro_left")
 	other_rule.reset_size()
@@ -796,6 +937,75 @@ func _run() -> void:
 	_check(inner_has_b, "undo keeps the inner canvas content")
 	main.close_scope_window(undo_scope["window"])
 	await process_frame
+
+	# Undo after copying a proof block that contains a minimized Assume marker
+	# restores the original board, and the marker restored from the snapshot
+	# can still open a working scope.
+	main.open_scope_for_formula(_f("U"))
+	await process_frame
+	var undo_copy_scope = main._scope_open[-1]
+	var undo_copy_hypothesis = main.create_assumption_block(
+		_f("U"), int(undo_copy_scope["group"])
+	)
+	undo_copy_scope["inner_canvas"].add_child(undo_copy_hypothesis)
+	undo_copy_hypothesis.reset_size()
+	main.finish_scope_window(undo_copy_scope["window"])
+	await process_frame
+	var undo_source_marker = undo_copy_scope.get("marker")
+	var undo_holder = main.create_rule_block("and_intro")
+	undo_holder.reset_size()
+	undo_holder.sockets[0].attach_block(undo_source_marker, false)
+	undo_holder.sockets[1].attach_block(_chip(main, "U -> U"), false)
+	undo_holder.refresh()
+	main._base_canvas.add_child(undo_holder)
+	undo_holder.reset_size()
+	var undo_roots_before = main._base_canvas.get_root_blocks().size()
+	main.duplicate_to_canvas(undo_holder)
+	await process_frame
+	_check(
+		main._base_canvas.get_root_blocks().size() == undo_roots_before + 1,
+		"copy-with-marker setup adds one root"
+	)
+	main._on_undo()
+	await process_frame
+	_check(
+		main._base_canvas.get_root_blocks().size() == undo_roots_before,
+		"undo removes the copied proof block"
+	)
+	var undo_restored_holder = main._base_canvas.get_root_blocks()[-1]
+	var undo_restored_marker = null
+	if (
+		undo_restored_holder != null
+		and undo_restored_holder.has_method("get_rule_id")
+		and undo_restored_holder.get_rule_id() == "and_intro"
+	):
+		undo_restored_marker = undo_restored_holder.sockets[0].get_attached_block()
+	_check(
+		undo_restored_marker != null and undo_restored_marker.is_scope_block(),
+		"undo restores the Assume marker input"
+	)
+	if undo_restored_marker != null:
+		undo_restored_marker._open_button.pressed.emit()
+	await process_frame
+	var undo_restored_record = (
+		undo_restored_marker.get_window_record()
+		if undo_restored_marker != null
+		else null
+	)
+	_check(
+		undo_restored_record != null
+		and main._scope_open.has(undo_restored_record),
+		"marker restored by undo can open"
+	)
+	_check(
+		undo_restored_marker != null
+		and undo_restored_marker.get_result_formula() != null
+		and undo_restored_marker.get_result_formula().to_string() == "U -> U",
+		"marker restored by undo keeps its proof value"
+	)
+	if undo_restored_record != null:
+		main.finish_scope_window(undo_restored_record["window"])
+		await process_frame
 
 	# A top-level scope window follows the base canvas zoom and pan.
 	main.open_level(0)

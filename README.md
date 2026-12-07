@@ -188,13 +188,13 @@ $GODOT --headless --path . -s res://tests/run_title_idle.gd     # 标题页/弹�
 | `run_invalid_proofs` | 50 | 0 |
 | `run_book_examples`（17 题） | 17 | 0 |
 | `run_stability` | 1177 | 0 |
-| `run_curriculum` | 1263 | 0 |
+| `run_curriculum` | 1389 | 0 |
 | `run_progress` | 40 | 0 |
 | `run_ui_model` | 103 | 0 |
-| `run_ui_contracts` | 966 | 0 |
+| `run_ui_contracts` | 967 | 0 |
 | `run_ui_layout` | 49 | 0 |
 | `run_scope_limits` | 23 | 0 |
-| `run_ui_scoped` | 225 | 0 |
+| `run_ui_scoped` | 246 | 0 |
 | `run_chapter_ui` | 43 | 0 |
 | `run_shortcuts` | 35 | 0 |
 | `run_formula_builder` | 22 | 0 |
@@ -266,7 +266,7 @@ $GODOT --headless --path . -s res://tests/run_title_idle.gd     # 标题页/弹�
 - 创建快照时 `duplicate_block()` 会临时生成 VALID 规则卡，必须用 `_suppress_rule_feedback` 包住，否则“开始拖拽”本身会播放 `rule_valid`。这是之前反复响的实际原因。
 - Undo 恢复时要同时设 `_undo_restoring` 和 `_suppress_rule_feedback`；否则重验证会响 `rule_valid` / `goal_valid`。`_on_undo` 末尾还要清掉 pending feedback。
 - **新建 Assume 窗口本身是一个 Undo 动作**：打开窗口会推入 `{"kind":"scope_open","record":...}`，Undo 会关闭该窗口并恢复父画布；嵌套窗口按栈逐个撤销。关闭/完成 Assume、加载关卡、Reset 仍会清空历史；Undo 不会重新创建已经关闭的作用域。最多保留 40 步。
-- 快照里的 `ScopeMarkerBlock` 会复制结论子树，但不会复制 `window_record`；它仍可作为证明值使用，但不保证能重新打开原来的假设窗口。新增作用域类型前先检查 `duplicate_block`。
+- 快照/复制得到的 `ScopeMarkerBlock` 会复制结论子树，但不会复制 `window_record`；第一次点 OPEN/EDIT 时会用这份结论子树新建一个独立的作用域窗口（沿用同一 assumption group），所以副本和 Undo 恢复的 marker 都能继续打开。物化后暂时隐藏的作用域记录也会随 Assume 公式编辑及其 Undo 同步更新。新增作用域类型前先检查 `duplicate_block`。
 - 快照 `goal_index` 只记录根块；GOAL 当前链接到嵌套块时，Undo 不会恢复这个链接（实际玩法中目标是根块）。
 
 #### 音效反馈
