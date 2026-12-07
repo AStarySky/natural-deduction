@@ -211,7 +211,7 @@ $GODOT --headless --path . -s res://tests/run_title_idle.gd     # 标题页/弹�
 | `run_quantifier_ui` | 69 | 0 |
 | `run_invalid_proofs` | 46 | 0 |
 | `run_book_examples`（6 题） | 6 | 0 |
-| `run_stability` | 1172 | 0 |
+| `run_stability` | 1178 | 0 |
 | `run_curriculum` | 1106 | 0 |
 | `run_progress` | 46 | 0 |
 | `run_ui_model` | 103 | 0 |
